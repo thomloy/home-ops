@@ -39,6 +39,9 @@ spec:
               GATUS_DELAY_START_SECONDS: 5
               GATUS_CONFIG_PATH: /config
               GATUS_WEB_PORT: &port 80
+              # Lu par resources/config.yaml (Gatus développe les variables
+              # d'environnement ; Flux ne substitue pas ce ConfigMap).
+              SECRET_DOMAIN: ${SECRET_DOMAIN}
               TZ: Europe/Paris
             envFrom:
               - secretRef:

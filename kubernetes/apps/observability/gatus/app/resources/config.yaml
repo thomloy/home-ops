@@ -26,6 +26,20 @@ endpoints:
     conditions:
       - "[CONNECTED] == true"
 
+  # Expiration du nom de domaine chez le registrar (RDAP/WHOIS). Les alertes
+  # partent de la métrique gatus_results_domain_expiration_seconds (voir
+  # prometheusrule.yaml), pas du succès de la requête HTTP : le groupe
+  # « domain » n'est donc couvert par aucune règle GatusEndpointDown.
+  - name: Nom de domaine
+    group: domain
+    url: https://${SECRET_DOMAIN}
+    interval: 1h
+    conditions:
+      - "[DOMAIN_EXPIRATION] > 720h"
+    ui:
+      hide-hostname: true
+      hide-url: true
+
 metrics: true
 
 storage:
