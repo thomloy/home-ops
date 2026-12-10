@@ -71,6 +71,7 @@ data:
                     or label_replace(max(node_zfs_zpool_state{instance="${NAS_IP}:9100",zpool="HDD1X4",state="online"}),"t","ZS","","")
                     or label_replace(max by (state)(node_zfs_zpool_state{instance="${NAS_IP}:9100",zpool="HDD1X4",state!="online"}==1),"t","ZB","","")
                     or label_replace(count(smartctl_device_smart_status{instance="${NAS_IP}:9633",device=~"sd.*"}==1),"t","DK","","")
+                    or label_replace(max(up{instance="${NAS_IP}:9633"}),"t","SU","","")
                     or label_replace(max(truenas_nas_nut_ups_charge_charge),"t","UC","","")
                     or label_replace(round(max(truenas_nas_nut_ups_runtime_runtime)/60),"t","UR","","")
                 subrequests:
@@ -84,15 +85,18 @@ data:
                   {{ $nh := (.JSON.Get "data.result.#[metric.t==\"NH\"].value.1").Str }}
                   {{ $nhf := .JSON.Float "data.result.#[metric.t==\"NH\"].value.1" }}
                   {{/* RAID : ZS = pool en ligne (1/0), ZB = état anormal (label state),
-                       DK = disques sd* dont le SMART passe. 4 disques attendus. */}}
+                       DK = disques sd* dont le SMART passe. 4 disques attendus.
+                       SU = smartctl-exporter joignable : DK vide ne vaut « 0 disque »
+                       que s'il répond, sinon le SMART est simplement inconnu. */}}
                   {{ $zs := (.JSON.Get "data.result.#[metric.t==\"ZS\"].value.1").Str }}
                   {{ $zb := (.JSON.Get "data.result.#[metric.t==\"ZB\"].metric.state").Str }}
                   {{ $dk := (.JSON.Get "data.result.#[metric.t==\"DK\"].value.1").Str }}
-                  {{ if and (eq $dk "") (ne $zs "") }}{{ $dk = "0" }}{{ end }}
+                  {{ $su := (.JSON.Get "data.result.#[metric.t==\"SU\"].value.1").Str }}
+                  {{ if and (eq $dk "") (eq $su "1") }}{{ $dk = "0" }}{{ end }}
                   {{ $rnone := and (eq $zs "") (eq $dk "") }}
                   {{ $rbad := or (eq $zs "0") (and (ne $dk "") (ne $dk "4")) }}
                   {{ $rst := "état inconnu" }}
-                  {{ if eq $zs "1" }}{{ if $rbad }}{{ $rst = "en ligne" }}{{ else }}{{ $rst = "sain" }}{{ end }}
+                  {{ if eq $zs "1" }}{{ if or $rbad (eq $dk "") }}{{ $rst = "en ligne" }}{{ else }}{{ $rst = "sain" }}{{ end }}
                   {{ else if eq $zb "degraded" }}{{ $rst = "dégradé" }}
                   {{ else if eq $zb "faulted" }}{{ $rst = "en panne" }}
                   {{ else if eq $zb "offline" }}{{ $rst = "hors ligne" }}
@@ -134,9 +138,9 @@ data:
                     <div class="hl-bar" title="{{ $nh }} % du pool HDD1X4 occupés"><i style="width:{{ $nh }}%"></i></div>
                     {{ end }}
                     <div class="hl-row">
-                      <span class="hl-dot {{ if $rnone }}off{{ else if $rbad }}bad{{ else if eq $zs "" }}warn{{ else }}ok{{ end }}"></span>
+                      <span class="hl-dot {{ if $rnone }}off{{ else if $rbad }}bad{{ else if or (eq $zs "") (eq $dk "") }}warn{{ else }}ok{{ end }}"></span>
                       <span class="hl-k">RAID</span>
-                      <span class="hl-v">{{ if $rnone }}pas de données{{ else }}{{ $rst }}{{ if ne $dk "" }} · {{ $dk }}/4 disques{{ end }}{{ end }}</span>
+                      <span class="hl-v">{{ if $rnone }}pas de données{{ else }}{{ $rst }}{{ if ne $dk "" }} · {{ $dk }}/4 disques{{ else }} · SMART indisponible{{ end }}{{ end }}</span>
                     </div>
                     {{ if $rbad }}
                     <div class="hl-tags"><span class="hl-tag crit">Disque à remplacer</span></div>
@@ -395,7 +399,7 @@ data:
                   {{$paused := eq (.String "PlayState.IsPaused") "true"}}
                   {{$h := .Int "NowPlayingItem.Height"}}
                   <div style="display:flex;gap:10px;align-items:flex-start;padding:10px;background:rgba(0,0,0,.06);border-radius:6px">
-                    <img src="http://emby.media.svc.cluster.local:8096/Items/{{if (.String "NowPlayingItem.SeriesId")}}{{.String "NowPlayingItem.SeriesId"}}{{else}}{{.String "NowPlayingItem.Id"}}{{end}}/Images/Primary?maxHeight=100&api_key=$${EMBY_API_KEY}" style="width:45px;min-width:45px;height:67px;object-fit:cover;border-radius:4px;flex-shrink:0">
+                    <img src="https://emby.${SECRET_DOMAIN}/Items/{{if (.String "NowPlayingItem.SeriesId")}}{{.String "NowPlayingItem.SeriesId"}}{{else}}{{.String "NowPlayingItem.Id"}}{{end}}/Images/Primary?maxHeight=100&api_key=$${EMBY_API_KEY}" style="width:45px;min-width:45px;height:67px;object-fit:cover;border-radius:4px;flex-shrink:0">
                     <div style="min-width:0;flex:1">
                       <div style="font-weight:700;font-size:.9em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{if $paused}}<span style="color:#f59e0b">●</span>{{else}}<span style="color:#22c55e">●</span>{{end}} {{if (.String "NowPlayingItem.SeriesName")}}{{.String "NowPlayingItem.SeriesName"}}{{else}}{{.String "NowPlayingItem.Name"}}{{end}}</div>
                       {{if (.String "NowPlayingItem.SeriesName")}}<div style="font-size:.75em;opacity:.7;margin-top:2px">{{printf "S%02dE%02d" (.Int "NowPlayingItem.ParentIndexNumber") (.Int "NowPlayingItem.IndexNumber")}} · {{.String "NowPlayingItem.Name"}}</div>{{end}}
@@ -423,7 +427,7 @@ data:
                   <div style="display:flex;flex-direction:column;gap:6px">
                   {{range $np}}
                   <div style="display:flex;gap:8px;align-items:center;padding:6px 8px;background:rgba(0,0,0,.06);border-radius:6px">
-                    <img src="http://navidrome.media.svc.cluster.local:4533/rest/getCoverArt.view?id={{.String "coverArt"}}&u=$${NAVIDROME_USER}&p=$${NAVIDROME_PASS}&c=dynacat&v=1.16.1" style="width:40px;height:40px;object-fit:cover;border-radius:4px;flex-shrink:0">
+                    <img src="https://navidrome.${SECRET_DOMAIN}/rest/getCoverArt.view?id={{.String "coverArt"}}&u=$${NAVIDROME_USER}&p=$${NAVIDROME_PASS}&c=dynacat&v=1.16.1" style="width:40px;height:40px;object-fit:cover;border-radius:4px;flex-shrink:0">
                     <div style="min-width:0">
                       <div style="font-weight:600;font-size:.8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">▶ {{.String "title"}}</div>
                       <div style="font-size:.7em;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{.String "artist"}}</div>
@@ -531,7 +535,7 @@ data:
                     title: Séries
                     allow-insecure-html: true
                     cache: 30m
-                    url: "https://api.themoviedb.org/3/discover/tv?api_key=$${TMDB_API_KEY}&sort_by=first_air_date.asc&first_air_date.gte=2025-04-01&language=fr-FR&page=1"
+                    url: "https://api.themoviedb.org/3/trending/tv/week?api_key=$${TMDB_API_KEY}&language=fr-FR"
                     template: |
                       <div id="dynacat-slk" data-k="$${TMDB_API_KEY}" data-d="${SECRET_DOMAIN}" onclick="(function(e){var q=document.getElementById('dynacat-slq').value.trim(),a=e.dataset.k,d=e.dataset.d;if(!q)return;fetch('https://api.themoviedb.org/3/search/tv?api_key='+a+'&query='+encodeURIComponent(q)+'&language=fr-FR').then(function(r){return r.json()}).then(function(data){var h='<div style=\'display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px\'>';data.results.forEach(function(m){var img=m.poster_path?'<img src=\'https://image.tmdb.org/t/p/w92'+m.poster_path+'\' style=\'width:100%;aspect-ratio:2/3;object-fit:cover\'>':'<div style=\'width:100%;aspect-ratio:2/3;background:rgba(0,0,0,.1)\'></div>';h+='<a href=\'https://sonarr.'+d+'/add/new?term='+encodeURIComponent(m.name)+'\' target=\'_blank\' style=\'text-decoration:none;color:inherit;display:block;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.06)\' onmouseover=\'this.style.opacity=.75\' onmouseout=\'this.style.opacity=1\'>'+img+'<div style=\'padding:8px\'><div style=\'font-weight:600;font-size:.85em;line-height:1.2\'>'+m.name+'</div><div style=\'font-size:.75em;opacity:.65;margin-top:3px\'>'+(m.first_air_date||'')+'</div><div style=\'font-size:.75em;margin-top:3px\'>⭐ '+(m.vote_average?m.vote_average.toFixed(1):'?')+'</div></div></a>';});h+='</div>';document.getElementById('dynacat-slr').innerHTML=h;document.getElementById('dynacat-slr').style.display='';document.getElementById('dynacat-sld').style.display='none';});})(this)" style="display:none"></div>
                       <div style="display:flex;gap:8px;margin-bottom:12px">
@@ -652,7 +656,7 @@ data:
                     title: Films
                     allow-insecure-html: true
                     cache: 30m
-                    url: "http://radarr.downloads.svc.cluster.local:7878/api/v3/calendar?start=2025-01-01&end=2027-12-31&apikey=$${RADARR_API_KEY}&unmonitored=false"
+                    url: "http://radarr.downloads.svc.cluster.local:7878/api/v3/calendar?start=2025-01-01&end=2099-12-31&apikey=$${RADARR_API_KEY}&unmonitored=false"
                     template: |
                       <div class="gls-section-hdr">WATCHLIST RADARR</div>
                       {{$items := .JSON.Array "@this"}}
@@ -701,7 +705,7 @@ data:
                     title: Livres
                     allow-insecure-html: true
                     cache: 6h
-                    url: "http://readarr.downloads.svc.cluster.local:8787/api/v1/calendar?apikey=$${READARR_API_KEY}&start=2025-01-01&end=2027-12-31&unmonitored=false"
+                    url: "http://readarr.downloads.svc.cluster.local:8787/api/v1/calendar?apikey=$${READARR_API_KEY}&start=2025-01-01&end=2099-12-31&unmonitored=false"
                     template: |
                       <div class="gls-section-hdr">LIVRES À VENIR</div>
                       {{$items := .JSON.Array "@this"}}
