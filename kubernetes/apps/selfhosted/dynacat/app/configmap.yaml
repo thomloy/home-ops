@@ -27,6 +27,31 @@ data:
       # Gauche : le homelab (état + liens). Centre : chercher, lancer, lire.
       # Droite : le monde extérieur (météo, marchés, crypto).
       - name: Accueil
+        # La date et l'heure, posées à même la toile (pas de vitre). Rendu côté
+        # navigateur : l'horloge intégrée de Dynacat n'existe qu'en anglais.
+        head-widgets:
+          - type: custom-api
+            hide-header: true
+            frameless: true
+            css-class: today
+            allow-insecure-html: true
+            cache: 24h
+            update-interval: 1h
+            template: |
+              <div class="today-line gls-trigger" onanimationstart="(function(el){
+              function tick(){
+                var n=new Date();
+                var d=n.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+                if(n.getDate()===1)d=d.replace(' 1 ',' 1er ');
+                el.querySelector('.today-date').textContent=d.charAt(0).toUpperCase()+d.slice(1);
+                var t=el.querySelector('.today-time');
+                t.textContent=n.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+                t.dateTime=n.toISOString();
+              }
+              tick();
+              clearInterval(window.glsToday);
+              window.glsToday=setInterval(tick,15000);
+              })(this)"><span class="today-date"></span><time class="today-time"></time></div>
         columns:
           - size: small
             widgets:
@@ -43,6 +68,9 @@ data:
                     or label_replace(round(sum(max by (device)(node_filesystem_size_bytes{instance="${NAS_IP}:9100",fstype="zfs",device=~"HDD1X4(/.*)?"}-node_filesystem_avail_bytes{instance="${NAS_IP}:9100",fstype="zfs",device=~"HDD1X4(/.*)?"}))/1099511627776,0.01),"t","NU","","")
                     or label_replace(round((sum(max by (device)(node_filesystem_size_bytes{instance="${NAS_IP}:9100",fstype="zfs",device=~"HDD1X4(/.*)?"}-node_filesystem_avail_bytes{instance="${NAS_IP}:9100",fstype="zfs",device=~"HDD1X4(/.*)?"}))+max(node_filesystem_avail_bytes{instance="${NAS_IP}:9100",fstype="zfs",device="HDD1X4"}))/1099511627776,0.01),"t","NS","","")
                     or label_replace(round((1-max(node_filesystem_avail_bytes{instance="${NAS_IP}:9100",fstype="zfs",device="HDD1X4"})/(sum(max by (device)(node_filesystem_size_bytes{instance="${NAS_IP}:9100",fstype="zfs",device=~"HDD1X4(/.*)?"}-node_filesystem_avail_bytes{instance="${NAS_IP}:9100",fstype="zfs",device=~"HDD1X4(/.*)?"}))+max(node_filesystem_avail_bytes{instance="${NAS_IP}:9100",fstype="zfs",device="HDD1X4"})))*100,0.1),"t","NH","","")
+                    or label_replace(max(node_zfs_zpool_state{instance="${NAS_IP}:9100",zpool="HDD1X4",state="online"}),"t","ZS","","")
+                    or label_replace(max by (state)(node_zfs_zpool_state{instance="${NAS_IP}:9100",zpool="HDD1X4",state!="online"}==1),"t","ZB","","")
+                    or label_replace(count(smartctl_device_smart_status{instance="${NAS_IP}:9633",device=~"sd.*"}==1),"t","DK","","")
                     or label_replace(max(truenas_nas_nut_ups_charge_charge),"t","UC","","")
                     or label_replace(round(max(truenas_nas_nut_ups_runtime_runtime)/60),"t","UR","","")
                 subrequests:
@@ -55,6 +83,23 @@ data:
                   {{ $ns := (.JSON.Get "data.result.#[metric.t==\"NS\"].value.1").Str }}
                   {{ $nh := (.JSON.Get "data.result.#[metric.t==\"NH\"].value.1").Str }}
                   {{ $nhf := .JSON.Float "data.result.#[metric.t==\"NH\"].value.1" }}
+                  {{/* RAID : ZS = pool en ligne (1/0), ZB = état anormal (label state),
+                       DK = disques sd* dont le SMART passe. 4 disques attendus. */}}
+                  {{ $zs := (.JSON.Get "data.result.#[metric.t==\"ZS\"].value.1").Str }}
+                  {{ $zb := (.JSON.Get "data.result.#[metric.t==\"ZB\"].metric.state").Str }}
+                  {{ $dk := (.JSON.Get "data.result.#[metric.t==\"DK\"].value.1").Str }}
+                  {{ if and (eq $dk "") (ne $zs "") }}{{ $dk = "0" }}{{ end }}
+                  {{ $rnone := and (eq $zs "") (eq $dk "") }}
+                  {{ $rbad := or (eq $zs "0") (and (ne $dk "") (ne $dk "4")) }}
+                  {{ $rst := "état inconnu" }}
+                  {{ if eq $zs "1" }}{{ if $rbad }}{{ $rst = "en ligne" }}{{ else }}{{ $rst = "sain" }}{{ end }}
+                  {{ else if eq $zb "degraded" }}{{ $rst = "dégradé" }}
+                  {{ else if eq $zb "faulted" }}{{ $rst = "en panne" }}
+                  {{ else if eq $zb "offline" }}{{ $rst = "hors ligne" }}
+                  {{ else if eq $zb "unavail" }}{{ $rst = "indisponible" }}
+                  {{ else if eq $zb "removed" }}{{ $rst = "retiré" }}
+                  {{ else if eq $zb "suspended" }}{{ $rst = "suspendu" }}
+                  {{ else if ne $zb "" }}{{ $rst = $zb }}{{ end }}
                   {{ $uc := (.JSON.Get "data.result.#[metric.t==\"UC\"].value.1").Str }}
                   {{ $ucf := .JSON.Float "data.result.#[metric.t==\"UC\"].value.1" }}
                   {{ $ur := (.JSON.Get "data.result.#[metric.t==\"UR\"].value.1").Str }}
@@ -89,6 +134,14 @@ data:
                     <div class="hl-bar" title="{{ $nh }} % du pool HDD1X4 occupés"><i style="width:{{ $nh }}%"></i></div>
                     {{ end }}
                     <div class="hl-row">
+                      <span class="hl-dot {{ if $rnone }}off{{ else if $rbad }}bad{{ else if eq $zs "" }}warn{{ else }}ok{{ end }}"></span>
+                      <span class="hl-k">RAID</span>
+                      <span class="hl-v">{{ if $rnone }}pas de données{{ else }}{{ $rst }}{{ if ne $dk "" }} · {{ $dk }}/4 disques{{ end }}{{ end }}</span>
+                    </div>
+                    {{ if $rbad }}
+                    <div class="hl-tags"><span class="hl-tag crit">Disque à remplacer</span></div>
+                    {{ end }}
+                    <div class="hl-row">
                       <span class="hl-dot {{ if eq $uc "" }}off{{ else if lt $ucf 50.0 }}bad{{ else if lt $ucf 90.0 }}warn{{ else }}ok{{ end }}"></span>
                       <span class="hl-k">Onduleur</span>
                       <span class="hl-v">{{ if eq $uc "" }}pas de données{{ else }}{{ $uc }} %, {{ $ur }} min{{ end }}</span>
@@ -96,10 +149,12 @@ data:
                     <a class="hl-more" href="/infra">Voir le détail</a>
                   </div>
               # Les six services de « Favoris » ne sont pas répétés ici.
+              # hide-arrow : sans flèche, toute la ligne devient cliquable (CSS).
               - type: bookmarks
                 title: Liens
                 groups:
                   - title: Infrastructure
+                    hide-arrow: true
                     links:
                       - title: home-ops
                         url: https://github.com/thomloy/home-ops
@@ -111,6 +166,7 @@ data:
                         url: https://status.${SECRET_DOMAIN}
                         icon: di:gatus
                   - title: Médias
+                    hide-arrow: true
                     links:
                       - title: Radarr
                         url: https://radarr.${SECRET_DOMAIN}
@@ -125,6 +181,7 @@ data:
                         url: https://qbittorrent.${SECRET_DOMAIN}
                         icon: di:qbittorrent
                   - title: Outils
+                    hide-arrow: true
                     links:
                       - title: Tandoor
                         url: https://tandoor.${SECRET_DOMAIN}
@@ -148,8 +205,28 @@ data:
                 placeholder: Chercher sur le web ou ouvrir un service…
                 include-monitor: true
                 cross-page-monitor: true
+                # « !yt lofi » cherche directement sur le site visé.
+                bangs:
+                  - title: YouTube
+                    shortcut: "!yt"
+                    url: https://www.youtube.com/results?search_query={QUERY}
+                  - title: GitHub
+                    shortcut: "!gh"
+                    url: https://github.com/search?q={QUERY}
+                  - title: Wikipédia
+                    shortcut: "!w"
+                    url: https://fr.wikipedia.org/w/index.php?search={QUERY}
+                  - title: Reddit
+                    shortcut: "!r"
+                    url: https://www.reddit.com/search/?q={QUERY}
+                  - title: OpenStreetMap
+                    shortcut: "!map"
+                    url: https://www.openstreetmap.org/search?query={QUERY}
+              # Lanceur : la tuile entière est cliquable, l'état n'apparaît en
+              # toutes lettres que si le service ne répond pas (classe launcher).
               - type: monitor
                 title: Favoris
+                css-class: launcher
                 sites:
                   - title: Emby
                     url: https://emby.${SECRET_DOMAIN}
@@ -1298,6 +1375,139 @@ data:
         margin-top: 0;
         padding-top: 0;
         border-top: 0;
+      }
+    }
+
+    /* ── Accueil : la date, à même la toile ─────────────────────────────── */
+    /* Seul élément sans vitre : il se lit comme le titre du tableau. */
+    .widget.today {
+      background: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .today-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 2rem;
+      /* Réserve la ligne avant que le script n'écrive la date. */
+      min-height: 1.15em;
+      padding: 0.8rem 0.4rem 0;
+      font-family: var(--serif);
+      font-size: clamp(2.4rem, 1.6rem + 1.6vw, 3.8rem);
+      line-height: 1.15;
+      text-shadow: 0 1px 2px hsla(28, 40%, 5%, 0.6), 0 2px 18px hsla(28, 40%, 5%, 0.7);
+    }
+    /* Serif droit, comme la température de la météo. */
+    .today-date {
+      color: var(--gilt);
+    }
+    .today-time {
+      font-variant-numeric: tabular-nums;
+      color: var(--color-text-highlight);
+    }
+
+    /* ── Accueil : favoris en lanceur ───────────────────────────────────── */
+    /* Toute la tuile ouvre le service (le lien est étiré dessus), les icônes
+       gardent leurs couleurs, et « 200 • 43ms » disparaît tant que tout va
+       bien : un point vert suffit. En panne, le texte et le triangle rouges
+       de Dynacat restent tels quels. */
+    .launcher .dynamic-columns.list-with-separator {
+      gap: 0.4rem;
+      margin: -0.4rem -0.9rem -0.6rem;
+    }
+    .page-column .widget.launcher .dynamic-columns.list-with-separator > .monitor-site {
+      position: relative;
+      margin: 0;
+      padding: 0.9rem;
+      border: 0;
+      border-radius: 8px;
+      transition: background-color 0.15s;
+    }
+    .launcher .monitor-site:hover,
+    .launcher .monitor-site:focus-within {
+      background: hsla(38, 55%, 88%, 0.08);
+    }
+    .launcher .monitor-site a::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+    }
+    .launcher .monitor-site a:focus-visible {
+      outline: none;
+    }
+    .launcher .monitor-site a:focus-visible::after {
+      outline: 2px solid var(--gilt);
+      outline-offset: -2px;
+    }
+    .launcher .monitor-site-icon {
+      top: 0;
+      width: 3.4rem;
+      opacity: 1;
+      filter: none;
+    }
+    .launcher .monitor-site .grow > div:not(.color-negative):not(.color-subdue) {
+      display: none;
+    }
+    .launcher .monitor-site-status-icon:has([fill="var(--color-positive)"]) {
+      width: 0.8rem;
+      height: 0.8rem;
+      border-radius: 50%;
+      background: var(--color-positive);
+    }
+    .launcher .monitor-site-status-icon:has([fill="var(--color-positive)"]) svg {
+      display: none;
+    }
+
+    /* ── Liens sans flèche (hide-arrow) : la ligne entière est la cible ─── */
+    .widget-type-bookmarks li:has(.bookmarks-link-no-arrow) {
+      position: relative;
+      margin-inline: -0.7rem;
+      padding: 0.2rem 0.7rem;
+      border-radius: 6px;
+      transition: background-color 0.15s;
+    }
+    .widget-type-bookmarks li:has(.bookmarks-link-no-arrow):hover {
+      background: hsla(38, 55%, 88%, 0.08);
+    }
+    .bookmarks-link-no-arrow::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 6px;
+    }
+    .bookmarks-link-no-arrow:focus-visible {
+      outline: none;
+    }
+    .bookmarks-link-no-arrow:focus-visible::after {
+      outline: 2px solid var(--gilt);
+      outline-offset: -2px;
+    }
+    .widget-type-bookmarks li:has(.bookmarks-link-no-arrow) .bookmarks-icon-container {
+      padding: 0.3rem 0;
+      background: none;
+      opacity: 1;
+    }
+    .bookmarks-group:has(.bookmarks-link-no-arrow) .bookmarks-group-title {
+      margin-bottom: 0.5rem;
+      font-size: 1.2rem;
+      color: var(--color-text-base);
+    }
+
+    /* ── Mouvement réduit ───────────────────────────────────────────────── */
+    /* Durées quasi nulles plutôt que « none » : gls-trigger a besoin que
+       l'événement animationstart parte quand même. */
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0s !important;
+        transition-duration: 0.01ms !important;
       }
     }
 
