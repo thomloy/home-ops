@@ -8,6 +8,21 @@ spec:
   groups:
     - name: smartctl-exporter.rules
       rules:
+        # Un disque mort disparaît du système : sa série SMART s'évanouit au lieu
+        # de passer en échec. On compte donc les 4 HDD du pool HDD1X4.
+        - alert: NasDiskMissing
+          expr: |-
+            count(smartctl_device_smart_status{instance="${NAS_IP}:9633",device=~"sd.*"}) < 4
+          for: 5m
+          annotations:
+            summary: >-
+              NAS : {{ $value }} disque(s) sur 4 détecté(s)
+            description: >-
+              Le NAS ne voit plus que {{ $value }} disque(s) dur(s) sur 4. Un disque du
+              RAID est HS ou déconnecté : à remplacer au plus vite.
+          labels:
+            severity: critical
+
         - alert: SmartDeviceHighTemperature
           expr: |-
             smartctl_device_temperature{temperature_type="current"} > 65

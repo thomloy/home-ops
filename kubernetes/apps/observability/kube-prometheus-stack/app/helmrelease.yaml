@@ -166,7 +166,23 @@ spec:
             rules:
               - alert: ZfsUnexpectedPoolState
                 annotations:
-                  summary: ZFS pool {{$labels.zpool}} on {{$labels.instance}} is in a unexpected state {{$labels.state}}
+                  summary: RAID dégradé — pool ZFS {{$labels.zpool}} en état « {{$labels.state}} »
+                  description: >-
+                    Le pool ZFS {{$labels.zpool}} du NAS ({{$labels.instance}}) est en état
+                    « {{$labels.state}} ». Un disque est probablement HS : à identifier et
+                    remplacer au plus vite.
                 expr: node_zfs_zpool_state{state!="online"} > 0
+                for: 2m
                 labels:
                   severity: critical
+              # Garde-fou : sans cette métrique, l'alerte ci-dessus ne peut pas se déclencher.
+              - alert: ZfsPoolStateMissing
+                annotations:
+                  summary: État du RAID inconnu — métrique du pool HDD1X4 absente
+                  description: >-
+                    Prometheus ne reçoit plus l'état du pool ZFS HDD1X4 (node_zfs_zpool_state).
+                    La surveillance du RAID est aveugle : vérifier le node-exporter du NAS.
+                expr: absent(node_zfs_zpool_state{zpool="HDD1X4"})
+                for: 15m
+                labels:
+                  severity: warning
