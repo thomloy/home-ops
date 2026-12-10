@@ -37,3 +37,40 @@ spec:
               Internet connectivity check {{ $labels.name }} is failing
           labels:
             severity: warning
+
+    - name: domain.rules
+      rules:
+        - alert: DomainExpiringSoon
+          expr: |-
+            gatus_results_domain_expiration_seconds{group="domain"} < 30 * 86400
+          for: 1h
+          annotations:
+            summary: >-
+              Le nom de domaine expire dans {{ $value | humanizeDuration }} :
+              le renouveler chez le registrar
+          labels:
+            severity: warning
+
+        - alert: DomainExpiringCritical
+          expr: |-
+            gatus_results_domain_expiration_seconds{group="domain"} < 7 * 86400
+          for: 1h
+          annotations:
+            summary: >-
+              Le nom de domaine expire dans {{ $value | humanizeDuration }} :
+              le renouveler MAINTENANT chez le registrar
+          labels:
+            severity: critical
+
+        # Gatus n'écrit la métrique que si la requête RDAP/WHOIS aboutit ; en
+        # cas d'échec elle disparaît ou reste figée sur sa dernière valeur.
+        - alert: DomainExpirationCheckBroken
+          expr: |-
+            absent(gatus_results_domain_expiration_seconds{group="domain"})
+            or changes(gatus_results_domain_expiration_seconds{group="domain"}[1d]) == 0
+          for: 6h
+          annotations:
+            summary: >-
+              La date d'expiration du nom de domaine n'est plus relevée par Gatus
+          labels:
+            severity: warning
