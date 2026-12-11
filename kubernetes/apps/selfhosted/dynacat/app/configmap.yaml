@@ -167,11 +167,68 @@ data:
                     </div>
                     <a class="hl-more" href="/infra">Voir le détail</a>
                   </div>
+          - size: full
+            widgets:
+              # Sert aussi de lanceur : les services surveillés de toutes les pages
+              # sont proposés pendant la frappe. Les liens (bookmarks) n'y sont pas :
+              # ils doublonneraient presque tous ces services.
+              - type: search
+                hide-header: true
+                search-engine: duckduckgo
+                new-tab: true
+                autofocus: true
+                placeholder: Chercher sur le web ou ouvrir un service…
+                include-monitor: true
+                cross-page-monitor: true
+                # « !yt lofi » cherche directement sur le site visé.
+                bangs:
+                  - title: YouTube
+                    shortcut: "!yt"
+                    url: https://www.youtube.com/results?search_query={QUERY}
+                  - title: GitHub
+                    shortcut: "!gh"
+                    url: https://github.com/search?q={QUERY}
+                  - title: Wikipédia
+                    shortcut: "!w"
+                    url: https://fr.wikipedia.org/w/index.php?search={QUERY}
+                  - title: Reddit
+                    shortcut: "!r"
+                    url: https://www.reddit.com/search/?q={QUERY}
+                  - title: OpenStreetMap
+                    shortcut: "!map"
+                    url: https://www.openstreetmap.org/search?query={QUERY}
+              # Lanceur : la tuile entière est cliquable, l'état n'apparaît en
+              # toutes lettres que si le service ne répond pas (classe launcher).
+              - type: monitor
+                title: Favoris
+                css-class: launcher
+                sites:
+                  - title: Emby
+                    url: https://emby.${SECRET_DOMAIN}
+                    check-url: http://emby.media.svc.cluster.local:8096
+                    icon: di:emby
+                  - title: Navidrome
+                    url: https://navidrome.${SECRET_DOMAIN}
+                    icon: di:navidrome
+                  - title: Immich
+                    url: https://immich.${SECRET_DOMAIN}
+                    icon: di:immich
+                  - title: Nextcloud
+                    url: https://nextcloud.${SECRET_DOMAIN}
+                    icon: si:nextcloud
+                  - title: Paperless
+                    url: https://paperless.${SECRET_DOMAIN}
+                    icon: sh:paperless-ngx-light
+                  - title: Audiobookshelf
+                    url: https://audiobookshelf.${SECRET_DOMAIN}
+                    check-url: http://audiobookshelf.media.svc.cluster.local
+                    icon: di:audiobookshelf
               # Tous les services exposés par le cluster, sauf les six de « Favoris »
               # (pas de doublon) et ceux sans interface (atuin, obsidian, echo, kromgo).
               # hide-arrow : sans flèche, toute la ligne devient cliquable (CSS).
               - type: bookmarks
                 title: Services
+                css-class: services
                 groups:
                   - title: Médias
                     hide-arrow: true
@@ -275,62 +332,6 @@ data:
                       - title: TrueNAS
                         url: http://${NAS_IP}
                         icon: di:truenas
-          - size: full
-            widgets:
-              # Sert aussi de lanceur : les services surveillés de toutes les pages
-              # sont proposés pendant la frappe. Les liens (bookmarks) n'y sont pas :
-              # ils doublonneraient presque tous ces services.
-              - type: search
-                hide-header: true
-                search-engine: duckduckgo
-                new-tab: true
-                autofocus: true
-                placeholder: Chercher sur le web ou ouvrir un service…
-                include-monitor: true
-                cross-page-monitor: true
-                # « !yt lofi » cherche directement sur le site visé.
-                bangs:
-                  - title: YouTube
-                    shortcut: "!yt"
-                    url: https://www.youtube.com/results?search_query={QUERY}
-                  - title: GitHub
-                    shortcut: "!gh"
-                    url: https://github.com/search?q={QUERY}
-                  - title: Wikipédia
-                    shortcut: "!w"
-                    url: https://fr.wikipedia.org/w/index.php?search={QUERY}
-                  - title: Reddit
-                    shortcut: "!r"
-                    url: https://www.reddit.com/search/?q={QUERY}
-                  - title: OpenStreetMap
-                    shortcut: "!map"
-                    url: https://www.openstreetmap.org/search?query={QUERY}
-              # Lanceur : la tuile entière est cliquable, l'état n'apparaît en
-              # toutes lettres que si le service ne répond pas (classe launcher).
-              - type: monitor
-                title: Favoris
-                css-class: launcher
-                sites:
-                  - title: Emby
-                    url: https://emby.${SECRET_DOMAIN}
-                    check-url: http://emby.media.svc.cluster.local:8096
-                    icon: di:emby
-                  - title: Navidrome
-                    url: https://navidrome.${SECRET_DOMAIN}
-                    icon: di:navidrome
-                  - title: Immich
-                    url: https://immich.${SECRET_DOMAIN}
-                    icon: di:immich
-                  - title: Nextcloud
-                    url: https://nextcloud.${SECRET_DOMAIN}
-                    icon: si:nextcloud
-                  - title: Paperless
-                    url: https://paperless.${SECRET_DOMAIN}
-                    icon: sh:paperless-ngx-light
-                  - title: Audiobookshelf
-                    url: https://audiobookshelf.${SECRET_DOMAIN}
-                    check-url: http://audiobookshelf.media.svc.cluster.local
-                    icon: di:audiobookshelf
               - type: split-column
                 widgets:
                   - type: hacker-news
@@ -925,12 +926,12 @@ data:
                 cache: 30s
                 url: "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query?query=label_replace(truenas_nas_nut_ups_charge_charge%2C%22t%22%2C%22UC%22%2C%22%22%2C%22%22)+or+label_replace(round(truenas_nas_nut_ups_runtime_runtime%2F60)%2C%22t%22%2C%22UR%22%2C%22%22%2C%22%22)+or+label_replace(truenas_nas_nut_ups_input_voltage_voltage%2C%22t%22%2C%22UV%22%2C%22%22%2C%22%22)+or+label_replace(truenas_nas_nut_ups_load_load%2C%22t%22%2C%22UL%22%2C%22%22%2C%22%22)"
                 template: |
-                  {{ $uc := (.JSON.Get "data.result.#[metric.t==\"UC\"].value.1").Str }}{{ $ur := (.JSON.Get "data.result.#[metric.t==\"UR\"].value.1").Str }}{{ $uv := (.JSON.Get "data.result.#[metric.t==\"UV\"].value.1").Str }}{{ $ul := (.JSON.Get "data.result.#[metric.t==\"UL\"].value.1").Str }}<div style="display:flex;flex-direction:column;gap:2px;padding:1px 0"><div style="font-size:.7em;font-weight:700;color:#f0d9a0;letter-spacing:.06em;margin-bottom:3px">EATON 3S</div><div style="display:flex;align-items:center;gap:4px"><span style="font-size:.7em;min-width:52px;opacity:.75">Charge</span><div style="flex:1;background:rgba(255,255,255,.1);border-radius:3px;height:4px"><div style="background:#22c55e;width:{{ $uc }}%;height:4px;border-radius:3px"></div></div><span style="font-size:.7em;min-width:30px;text-align:right">{{ $uc }}%</span></div><div style="display:flex;align-items:center;gap:4px"><span style="font-size:.7em;min-width:52px;opacity:.75">Charge AC</span><div style="flex:1;background:rgba(255,255,255,.1);border-radius:3px;height:4px"><div style="background:#f59e0b;width:{{ $ul }}%;height:4px;border-radius:3px"></div></div><span style="font-size:.7em;min-width:30px;text-align:right">{{ $ul }}%</span></div><div style="display:flex;align-items:center;gap:6px;margin-top:3px"><span style="font-size:.68em;opacity:.7">⚡ {{ $uv }}V</span><span style="font-size:.68em;opacity:.7">⏱ {{ $ur }} min</span></div></div>
+                  {{ $uc := (.JSON.Get "data.result.#[metric.t==\"UC\"].value.1").Str }}{{ $ur := (.JSON.Get "data.result.#[metric.t==\"UR\"].value.1").Str }}{{ $uv := (.JSON.Get "data.result.#[metric.t==\"UV\"].value.1").Str }}{{ $ul := (.JSON.Get "data.result.#[metric.t==\"UL\"].value.1").Str }}<div style="display:flex;flex-direction:column;gap:2px;padding:1px 0"><div style="font-size:.7em;font-weight:700;color:#f0d9a0;letter-spacing:.06em;margin-bottom:3px">EATON 3S</div><div style="display:flex;align-items:center;gap:4px"><span style="font-size:.7em;min-width:52px;opacity:.75">Charge</span><div style="flex:1;background:rgba(255,255,255,.1);border-radius:3px;height:4px"><div style="background:#22c55e;width:{{ $uc }}%;height:4px;border-radius:3px"></div></div><span style="font-size:.7em;min-width:30px;text-align:right">{{ $uc }}%</span></div>{{ if and (ne $ul "") (ne $ul "0") }}<div style="display:flex;align-items:center;gap:4px"><span style="font-size:.7em;min-width:52px;opacity:.75">Charge AC</span><div style="flex:1;background:rgba(255,255,255,.1);border-radius:3px;height:4px"><div style="background:#f59e0b;width:{{ $ul }}%;height:4px;border-radius:3px"></div></div><span style="font-size:.7em;min-width:30px;text-align:right">{{ $ul }}%</span></div>{{ end }}<div style="display:flex;align-items:center;gap:6px;margin-top:3px">{{ if and (ne $uv "") (ne $uv "0") }}<span style="font-size:.68em;opacity:.7">⚡ {{ $uv }}V</span>{{ end }}<span style="font-size:.68em;opacity:.7">⏱ {{ $ur }} min</span></div></div>
 
               - type: custom-api
                 title: NAS HDD
                 cache: 60s
-                url: "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query?query=label_replace(max+by+(device)(smartctl_device_temperature%7Bjob%3D%22smartctl-exporter%22%7D)%2C%22t%22%2C%22TMP%22%2C%22%22%2C%22%22)+or+label_replace(max+by+(device)(smartctl_device_smart_status%7Bjob%3D%22smartctl-exporter%22%7D)%2C%22t%22%2C%22HLT%22%2C%22%22%2C%22%22)"
+                url: "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query?query=label_replace(max+by+(device)(smartctl_device_temperature%7Bjob%3D%22smartctl-exporter%22%2Ctemperature_type%3D%22current%22%7D)%2C%22t%22%2C%22TMP%22%2C%22%22%2C%22%22)+or+label_replace(max+by+(device)(smartctl_device_smart_status%7Bjob%3D%22smartctl-exporter%22%7D)%2C%22t%22%2C%22HLT%22%2C%22%22%2C%22%22)"
                 template: |
                   {{$results := .JSON.Array "data.result"}}
                   <div style="display:flex;flex-direction:column;gap:2px;padding:1px 0">
@@ -1182,7 +1183,7 @@ data:
                 allow-insecure-html: true
                 cache: 30s
                 update-interval: 30s
-                url: "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query?query=(sum+by+(namespace,pod)+(increase(kube_pod_container_status_restarts_total%5B1h%5D))+>+1)+or+(kube_pod_status_phase%7Bphase=~%22Pending%7CFailed%7CUnknown%22%7D==1)+or+(kube_pod_container_status_waiting_reason%7Breason=%22CrashLoopBackOff%22%7D==1)"
+                url: "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query?query=((sum+by+(namespace,pod)+(increase(kube_pod_container_status_restarts_total%5B1h%5D))+>+1)+and+on(namespace,pod)+kube_pod_info)+or+(kube_pod_status_phase%7Bphase=~%22Pending%7CFailed%7CUnknown%22%7D==1)+or+(kube_pod_container_status_waiting_reason%7Breason=%22CrashLoopBackOff%22%7D==1)"
                 template: |
                   {{$results := .JSON.Array "data.result"}}
                   {{if eq (len $results) 0}}
@@ -1229,7 +1230,7 @@ data:
                 sites:
                   - title: Crafty Controller
                     url: https://crafty.${SECRET_DOMAIN}
-                    icon: si:minecraft
+                    icon: di:crafty-controller
 
               - type: custom-api
                 title: Connexion
@@ -1260,7 +1261,7 @@ data:
                 update-interval: 1h
                 url: "https://fill.papermc.io/v3/projects/paper/versions/1.21.11/builds/latest"
                 template: |
-                  {{$build := .JSON.Int "build"}}
+                  {{$build := .JSON.Int "id"}}
                   <div style="padding:8px;background:rgba(0,0,0,.08);border-radius:6px">
                     <div style="font-size:.7em;opacity:.6">Dernier build 1.21.11</div>
                     <div style="font-weight:700;font-size:1.1em;margin-top:2px">#{{$build}}</div>
@@ -1344,7 +1345,7 @@ data:
                     links:
                       - title: Crafty Controller
                         url: https://crafty.${SECRET_DOMAIN}
-                        icon: si:minecraft
+                        icon: di:crafty-controller
                   - title: Plugins & mods
                     links:
                       - title: Modrinth
@@ -1352,9 +1353,10 @@ data:
                         icon: si:modrinth
                       - title: SpigotMC Resources
                         url: https://www.spigotmc.org/resources/
+                        icon: si:spigotmc
                       - title: PaperMC Hangar
                         url: https://hangar.papermc.io
-                        icon: si:papermc
+                        icon: di:paper
                       - title: CurseForge
                         url: https://www.curseforge.com/minecraft
                         icon: si:curseforge
@@ -1362,9 +1364,10 @@ data:
                     links:
                       - title: PaperMC Docs
                         url: https://docs.papermc.io
-                        icon: si:papermc
+                        icon: di:paper
                       - title: Crafty Docs
                         url: https://docs.craftycontrol.com
+                        icon: di:crafty-controller
 
               - type: releases
                 title: Releases à suivre
@@ -1646,6 +1649,12 @@ data:
     }
     .launcher .monitor-site-status-icon:has([fill="var(--color-positive)"]) svg {
       display: none;
+    }
+
+    /* ── Services (accueil) : un groupe par colonne, autant que la largeur
+       le permet (cinq sur un écran large, deux sur mobile). ──────────── */
+    .services .dynamic-columns {
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     }
 
     /* ── Liens sans flèche (hide-arrow) : la ligne entière est la cible ─── */
