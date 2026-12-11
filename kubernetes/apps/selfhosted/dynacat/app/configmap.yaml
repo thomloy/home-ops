@@ -344,8 +344,9 @@ data:
                     limit: 10
                     collapse-after: 5
                     feeds:
-                      - url: https://www.reddit.com/r/selfhosted.rss
-                        title: r/selfhosted
+                      # Reddit refuse les flux RSS demandés depuis le cluster (404/429).
+                      - url: https://selfh.st/rss/
+                        title: selfh.st
                       - url: https://lobste.rs/rss
                         title: Lobsters
               - type: rss
@@ -353,8 +354,8 @@ data:
                 limit: 12
                 collapse-after: 5
                 feeds:
-                  - url: https://www.reddit.com/r/OSINT.rss
-                    title: r/OSINT
+                  - url: https://www.bellingcat.com/feed/
+                    title: Bellingcat
                   - url: https://feeds.bbci.co.uk/news/world/rss.xml
                     title: BBC World
                   - url: https://www.aljazeera.com/xml/rss/all.xml
@@ -1068,7 +1069,7 @@ data:
                   {{range $commits}}
                   <a href="{{.String "html_url"}}" target="_blank" style="text-decoration:none;color:inherit;padding:5px 8px;background:rgba(0,0,0,.08);border-radius:5px;border-left:3px solid #22c55e;display:block" onmouseover="this.style.opacity=.7" onmouseout="this.style.opacity=1">
                     <div style="font-size:.78em;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{.String "commit.message"}}</div>
-                    <div style="font-size:.68em;opacity:.55;margin-top:2px">{{.String "commit.author.name"}} · {{.String "commit.author.date"}}</div>
+                    <div style="font-size:.68em;opacity:.55;margin-top:2px">{{.String "commit.author.name"}} · <span {{ .String "commit.author.date" | parseTime "rfc3339" | toRelativeTime }}></span></div>
                   </a>
                   {{end}}
                   </div>
