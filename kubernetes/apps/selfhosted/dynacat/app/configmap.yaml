@@ -345,10 +345,14 @@ data:
                     collapse-after: 5
                     feeds:
                       # Reddit refuse les flux RSS demandés depuis le cluster (404/429).
+                      # Une limite par flux, dont la somme vaut la limite du widget :
+                      # sinon le flux le plus bavard occupe toutes les places.
                       - url: https://selfh.st/rss/
                         title: selfh.st
+                        limit: 4
                       - url: https://lobste.rs/rss
                         title: Lobsters
+                        limit: 6
               - type: rss
                 title: Monde & OSINT
                 limit: 12
@@ -356,12 +360,16 @@ data:
                 feeds:
                   - url: https://www.bellingcat.com/feed/
                     title: Bellingcat
+                    limit: 3
                   - url: https://feeds.bbci.co.uk/news/world/rss.xml
                     title: BBC World
+                    limit: 3
                   - url: https://www.aljazeera.com/xml/rss/all.xml
                     title: Al Jazeera
+                    limit: 3
                   - url: https://www.theguardian.com/world/rss
                     title: The Guardian
+                    limit: 3
           - size: small
             widgets:
               # Rendu côté navigateur (astuce gls-trigger) : maintenant, les 12 h
