@@ -253,7 +253,9 @@ data:
                     {{ else }}{{ range $prs }}
                     <a class="up-row" href="{{ .String "html_url" }}" target="_blank" rel="noreferrer" title="{{ .String "title" }}">
                       <span class="up-d">#{{ .Int "number" }}</span>
-                      <span class="up-t">{{ .String "title" }}</span>
+                      {{/* Renovate : « feat(container): update image ghcr.io/x/y ( 1 ➔ 2 ) »
+                           devient « y ( 1 ➔ 2 ) », sinon tous les titres se ressemblent. */}}
+                      <span class="up-t">{{ .String "title" | replaceMatches "^[a-z]+\\([a-z-]+\\)!?: [Uu]pdate [a-z]+ (\\S+/)?" "" }}</span>
                     </a>
                     {{ end }}{{ end }}
                     <div class="up-h">Derniers commits</div>
