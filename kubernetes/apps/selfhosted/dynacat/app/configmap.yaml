@@ -167,11 +167,78 @@ data:
                     </div>
                     <a class="hl-more" href="/infra">Voir le détail</a>
                   </div>
+              # Extrait de la page Média : les épisodes des 14 prochains jours et
+              # les films des 90 prochains. Côté serveur, les clés restent ici.
+              - type: custom-api
+                title: À venir
+                cache: 30m
+                url: http://sonarr.downloads.svc.cluster.local:8989/api/v3/health
+                headers:
+                  X-Api-Key: $${SONARR_API_KEY}
+                template: |
+                  {{ $cal := newRequest "http://sonarr.downloads.svc.cluster.local:8989/api/v3/calendar" | withParameter "start" (now | formatTime "2006-01-02") | withParameter "end" (offsetNow "336h" | formatTime "2006-01-02") | withParameter "unmonitored" "false" | withParameter "includeSeries" "true" | withHeader "X-Api-Key" "$${SONARR_API_KEY}" | getResponse }}
+                  {{ $mv := newRequest "http://radarr.downloads.svc.cluster.local:7878/api/v3/calendar" | withParameter "start" (now | formatTime "2006-01-02") | withParameter "end" (offsetNow "2160h" | formatTime "2006-01-02") | withParameter "unmonitored" "false" | withHeader "X-Api-Key" "$${RADARR_API_KEY}" | getResponse }}
+                  {{ $eps := $cal.JSON.Array "@this" }}
+                  {{ $films := $mv.JSON.Array "@this" }}
+                  <div class="up">
+                    <div class="up-h">Épisodes</div>
+                    {{ if ne $cal.Response.StatusCode 200 }}<div class="up-none">Sonarr injoignable</div>
+                    {{ else if eq (len $eps) 0 }}<div class="up-none">Rien dans les 14 jours</div>
+                    {{ else }}{{ range $i, $e := $eps }}{{ if lt $i 6 }}{{ $d := $e.String "airDateUtc" }}
+                    <a class="up-row" href="https://sonarr.${SECRET_DOMAIN}/series/{{ $e.String "series.titleSlug" }}" target="_blank" rel="noreferrer" title="{{ $e.String "title" }}">
+                      <span class="up-d">{{ if ge (len $d) 10 }}{{ slice $d 8 10 }}/{{ slice $d 5 7 }}{{ end }}</span>
+                      <span class="up-t">{{ $e.String "series.title" }}</span>
+                      <span class="up-s">{{ printf "S%02dE%02d" ($e.Int "seasonNumber") ($e.Int "episodeNumber") }}</span>
+                    </a>
+                    {{ end }}{{ end }}{{ end }}
+                    <div class="up-h">Films</div>
+                    {{ if ne $mv.Response.StatusCode 200 }}<div class="up-none">Radarr injoignable</div>
+                    {{ else if eq (len $films) 0 }}<div class="up-none">Rien dans les 90 jours</div>
+                    {{ else }}{{ range $i, $m := $films }}{{ if lt $i 4 }}{{ $d := $m.String "inCinemas" }}{{ if eq $d "" }}{{ $d = $m.String "digitalRelease" }}{{ end }}
+                    <a class="up-row" href="https://radarr.${SECRET_DOMAIN}/movie/{{ $m.String "tmdbId" }}" target="_blank" rel="noreferrer">
+                      <span class="up-d">{{ if ge (len $d) 10 }}{{ slice $d 8 10 }}/{{ slice $d 5 7 }}{{ end }}</span>
+                      <span class="up-t">{{ $m.String "title" }}</span>
+                    </a>
+                    {{ end }}{{ end }}{{ end }}
+                    <a class="hl-more" href="/média">Tout le programme</a>
+                  </div>
+              # Les six derniers films et séries ajoutés à Emby. Emby sert les
+              # affiches sans clé : seule la liste passe par Dynacat.
+              - type: custom-api
+                title: Ajouts récents
+                cache: 10m
+                url: http://emby.media.svc.cluster.local:8096/Items
+                headers:
+                  X-Emby-Token: $${EMBY_API_KEY}
+                parameters:
+                  SortBy: DateCreated
+                  SortOrder: Descending
+                  IncludeItemTypes: Movie,Series
+                  Recursive: "true"
+                  Limit: "6"
+                template: |
+                  {{ $items := .JSON.Array "Items" }}
+                  {{ if eq (len $items) 0 }}<div class="up-none">Aucun ajout récent</div>
+                  {{ else }}<div class="rec">
+                  {{ range $items }}
+                  <a href="https://emby.${SECRET_DOMAIN}/web/index.html#!/details?id={{ .String "Id" }}" target="_blank" rel="noreferrer" title="{{ .String "Name" }}">
+                    <img src="https://emby.${SECRET_DOMAIN}/Items/{{ .String "Id" }}/Images/Primary?maxHeight=240" alt="" loading="lazy">
+                    <span>{{ .String "Name" }}</span>
+                  </a>
+                  {{ end }}</div>
+                  {{ end }}
+              # Le dépôt qui décrit tout le reste : PR ouvertes (Renovate surtout)
+              # et derniers commits.
+              - type: repository
+                repository: thomloy/home-ops
+                token: $${GITHUB_TOKEN}
+                pull-requests-limit: 5
+                issues-limit: -1
+                commits-limit: 3
           - size: full
             widgets:
-              # Sert aussi de lanceur : les services surveillés de toutes les pages
-              # sont proposés pendant la frappe. Les liens (bookmarks) n'y sont pas :
-              # ils doublonneraient presque tous ces services.
+              # Sert aussi de lanceur : les services surveillés (page Infra) sont
+              # proposés pendant la frappe. Les liens (bookmarks) n'y sont pas.
               - type: search
                 hide-header: true
                 search-engine: duckduckgo
@@ -197,39 +264,36 @@ data:
                   - title: OpenStreetMap
                     shortcut: "!map"
                     url: https://www.openstreetmap.org/search?query={QUERY}
-              # Lanceur : la tuile entière est cliquable, l'état n'apparaît en
-              # toutes lettres que si le service ne répond pas (classe launcher).
-              - type: monitor
-                title: Favoris
-                css-class: launcher
-                sites:
-                  - title: Emby
-                    url: https://emby.${SECRET_DOMAIN}
-                    check-url: http://emby.media.svc.cluster.local:8096
-                    icon: di:emby
-                  - title: Navidrome
-                    url: https://navidrome.${SECRET_DOMAIN}
-                    icon: di:navidrome
-                  - title: Immich
-                    url: https://immich.${SECRET_DOMAIN}
-                    icon: di:immich
-                  - title: Nextcloud
-                    url: https://nextcloud.${SECRET_DOMAIN}
-                    icon: si:nextcloud
-                  - title: Paperless
-                    url: https://paperless.${SECRET_DOMAIN}
-                    icon: sh:paperless-ngx-light
-                  - title: Audiobookshelf
-                    url: https://audiobookshelf.${SECRET_DOMAIN}
-                    check-url: http://audiobookshelf.media.svc.cluster.local
-                    icon: di:audiobookshelf
-              # Tous les services exposés par le cluster, sauf les six de « Favoris »
-              # (pas de doublon) et ceux sans interface (atuin, obsidian, echo, kromgo).
-              # hide-arrow : sans flèche, toute la ligne devient cliquable (CSS).
+              # Tous les services exposés par le cluster, sauf ceux sans interface
+              # (atuin, obsidian, echo, kromgo). Le premier groupe, « Favoris »,
+              # occupe une rangée entière avec de grandes icônes (CSS) ; les autres
+              # se partagent la largeur. hide-arrow : sans flèche, toute la ligne
+              # devient cliquable (CSS).
               - type: bookmarks
                 title: Services
                 css-class: services
                 groups:
+                  - title: Favoris
+                    hide-arrow: true
+                    links:
+                      - title: Emby
+                        url: https://emby.${SECRET_DOMAIN}
+                        icon: di:emby
+                      - title: Navidrome
+                        url: https://navidrome.${SECRET_DOMAIN}
+                        icon: di:navidrome
+                      - title: Immich
+                        url: https://immich.${SECRET_DOMAIN}
+                        icon: di:immich
+                      - title: Nextcloud
+                        url: https://nextcloud.${SECRET_DOMAIN}
+                        icon: si:nextcloud
+                      - title: Paperless
+                        url: https://paperless.${SECRET_DOMAIN}
+                        icon: sh:paperless-ngx-light
+                      - title: Audiobookshelf
+                        url: https://audiobookshelf.${SECRET_DOMAIN}
+                        icon: di:audiobookshelf
                   - title: Médias
                     hide-arrow: true
                     links:
@@ -1013,6 +1077,12 @@ data:
                       - title: Audiobookshelf
                         url: https://audiobookshelf.${SECRET_DOMAIN}
                         icon: di:audiobookshelf
+                      - title: Navidrome
+                        url: https://navidrome.${SECRET_DOMAIN}
+                        icon: di:navidrome
+                      - title: Immich
+                        url: https://immich.${SECRET_DOMAIN}
+                        icon: di:immich
                   - type: monitor
                     title: Downloads
                     sites:
@@ -1623,63 +1693,114 @@ data:
       color: var(--color-text-highlight);
     }
 
-    /* ── Accueil : favoris en lanceur ───────────────────────────────────── */
-    /* Toute la tuile ouvre le service (le lien est étiré dessus), les icônes
-       gardent leurs couleurs, et « 200 • 43ms » disparaît tant que tout va
-       bien : un point vert suffit. En panne, le texte et le triangle rouges
-       de Dynacat restent tels quels. */
-    .launcher .dynamic-columns.list-with-separator {
-      gap: 0.4rem;
-      margin: -0.4rem -0.9rem -0.6rem;
-    }
-    .page-column .widget.launcher .dynamic-columns.list-with-separator > .monitor-site {
-      position: relative;
-      margin: 0;
-      padding: 0.9rem;
-      border: 0;
-      border-radius: 8px;
-      transition: background-color 0.15s;
-    }
-    .launcher .monitor-site:hover,
-    .launcher .monitor-site:focus-within {
-      background: hsla(38, 55%, 88%, 0.08);
-    }
-    .launcher .monitor-site a::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-    }
-    .launcher .monitor-site a:focus-visible {
-      outline: none;
-    }
-    .launcher .monitor-site a:focus-visible::after {
-      outline: 2px solid var(--gilt);
-      outline-offset: -2px;
-    }
-    .launcher .monitor-site-icon {
-      top: 0;
-      width: 3.4rem;
-      opacity: 1;
-      filter: none;
-    }
-    .launcher .monitor-site .grow > div:not(.color-negative):not(.color-subdue) {
-      display: none;
-    }
-    .launcher .monitor-site-status-icon:has([fill="var(--color-positive)"]) {
-      width: 0.8rem;
-      height: 0.8rem;
-      border-radius: 50%;
-      background: var(--color-positive);
-    }
-    .launcher .monitor-site-status-icon:has([fill="var(--color-positive)"]) svg {
-      display: none;
-    }
-
     /* ── Services (accueil) : un groupe par colonne, autant que la largeur
        le permet (cinq sur un écran large, deux sur mobile). ──────────── */
     .services .dynamic-columns {
       grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    }
+    /* Favoris : le premier groupe prend une rangée entière, en tuiles à
+       grandes icônes ; un filet le sépare des autres groupes. */
+    .services .dynamic-columns > .bookmarks-group:first-child {
+      grid-column: 1 / -1;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--pane-rule);
+    }
+    .services .bookmarks-group:first-child .bookmarks-group-title {
+      display: none;
+    }
+    .services .bookmarks-group:first-child .list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.4rem;
+      margin: -0.4rem -0.9rem 0;
+    }
+    .services .bookmarks-group:first-child li:has(.bookmarks-link-no-arrow) {
+      margin: 0;
+      padding: 0.7rem 0.9rem;
+      border-radius: 8px;
+    }
+    .services .bookmarks-group:first-child .flex {
+      gap: 1.5rem;
+    }
+    .services .bookmarks-group:first-child .bookmarks-icon {
+      width: 3.4rem;
+      height: 3.4rem;
+    }
+    .services .bookmarks-group:first-child .bookmarks-link {
+      font-size: var(--font-size-h3);
+    }
+    .services .bookmarks-group:first-child .bookmarks-link-no-arrow::after {
+      border-radius: 8px;
+    }
+
+    /* ── Accueil : à venir et ajouts récents (colonne de gauche) ────────── */
+    .up {
+      display: grid;
+      row-gap: 0.6rem;
+    }
+    .up-h {
+      font-size: 1.1rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gilt);
+    }
+    .up-h:not(:first-child) {
+      margin-top: 0.8rem;
+    }
+    .up-row {
+      display: grid;
+      grid-template-columns: 4rem 1fr auto;
+      column-gap: 1rem;
+      align-items: baseline;
+    }
+    .up-row:hover .up-t {
+      color: var(--gilt);
+    }
+    .up-d,
+    .up-s {
+      font-size: 1.2rem;
+      color: var(--color-text-subdue);
+    }
+    .up-t {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: var(--color-text-highlight);
+    }
+    .up-none {
+      color: var(--color-text-subdue);
+    }
+    .up .hl-more {
+      margin-top: 0.4rem;
+    }
+    .rec {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.8rem;
+    }
+    .rec a {
+      display: block;
+      min-width: 0;
+    }
+    .rec img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      object-fit: cover;
+      border-radius: 5px;
+      background: var(--pane-rule);
+      transition: opacity 0.15s;
+    }
+    .rec a:hover img {
+      opacity: 0.8;
+    }
+    .rec span {
+      display: block;
+      margin-top: 0.3rem;
+      font-size: 1.1rem;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
 
     /* ── Liens sans flèche (hide-arrow) : la ligne entière est la cible ─── */
