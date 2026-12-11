@@ -74,6 +74,8 @@ data:
                     or label_replace(max(up{instance="${NAS_IP}:9633"}),"t","SU","","")
                     or label_replace(max(truenas_nas_nut_ups_charge_charge),"t","UC","","")
                     or label_replace(round(max(truenas_nas_nut_ups_runtime_runtime)/60),"t","UR","","")
+                    or label_replace(max(network_ups_tools_ups_status{flag="OB"}),"t","UB","","")
+                    or label_replace(floor(min(gatus_results_domain_expiration_seconds)/86400),"t","DX","","")
                 subrequests:
                   alerts:
                     url: "http://kube-prometheus-stack-alertmanager.observability.svc.cluster.local:9093/api/v2/alerts?active=true&silenced=false&inhibited=false&filter=alertname%21%3D%22Watchdog%22&filter=alertname%21%3D%22InfoInhibitor%22"
@@ -107,6 +109,11 @@ data:
                   {{ $uc := (.JSON.Get "data.result.#[metric.t==\"UC\"].value.1").Str }}
                   {{ $ucf := .JSON.Float "data.result.#[metric.t==\"UC\"].value.1" }}
                   {{ $ur := (.JSON.Get "data.result.#[metric.t==\"UR\"].value.1").Str }}
+                  {{/* UB = onduleur sur batterie (drapeau NUT « OB ») ; DX = jours avant
+                       l'expiration du nom de domaine, mesurés par Gatus. */}}
+                  {{ $ub := (.JSON.Get "data.result.#[metric.t==\"UB\"].value.1").Str }}
+                  {{ $dx := (.JSON.Get "data.result.#[metric.t==\"DX\"].value.1").Str }}
+                  {{ $dxf := .JSON.Float "data.result.#[metric.t==\"DX\"].value.1" }}
                   {{ $am := .Subrequest "alerts" }}
                   {{ $amok := eq $am.Response.StatusCode 200 }}
                   {{ $alerts := $am.JSON.Array "" }}
@@ -146,9 +153,17 @@ data:
                     <div class="hl-tags"><span class="hl-tag crit">Disque à remplacer</span></div>
                     {{ end }}
                     <div class="hl-row">
-                      <span class="hl-dot {{ if eq $uc "" }}off{{ else if lt $ucf 50.0 }}bad{{ else if lt $ucf 90.0 }}warn{{ else }}ok{{ end }}"></span>
+                      <span class="hl-dot {{ if eq $uc "" }}off{{ else if lt $ucf 50.0 }}bad{{ else if or (eq $ub "1") (lt $ucf 90.0) }}warn{{ else }}ok{{ end }}"></span>
                       <span class="hl-k">Onduleur</span>
                       <span class="hl-v">{{ if eq $uc "" }}pas de données{{ else }}{{ $uc }} %, {{ $ur }} min{{ end }}</span>
+                    </div>
+                    {{ if eq $ub "1" }}
+                    <div class="hl-tags"><span class="hl-tag crit">Sur batterie</span></div>
+                    {{ end }}
+                    <div class="hl-row">
+                      <span class="hl-dot {{ if eq $dx "" }}off{{ else if lt $dxf 30.0 }}bad{{ else if lt $dxf 60.0 }}warn{{ else }}ok{{ end }}"></span>
+                      <span class="hl-k">Domaine</span>
+                      <span class="hl-v">{{ if eq $dx "" }}pas de données{{ else }}expire dans {{ $dx }} j{{ end }}</span>
                     </div>
                     <a class="hl-more" href="/infra">Voir le détail</a>
                   </div>
