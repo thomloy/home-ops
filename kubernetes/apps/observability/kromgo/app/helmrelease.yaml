@@ -75,7 +75,8 @@ spec:
           gatus.home-operations.com/endpoint: |-
             alerts:
               - type: pushover
-            conditions: ["[STATUS] == 404"]
+            # kromgo ≥ 0.10 sert une page vide en 200 à la racine (404 avant).
+            conditions: ["[STATUS] == 200"]
             ui:
               hide-hostname: true
         hostnames:
