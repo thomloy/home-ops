@@ -356,9 +356,10 @@ data:
                   {{ end }}
                   </style>
               # Tous les services exposés par le cluster, sauf ceux sans interface
-              # (atuin, obsidian, echo, kromgo). Le premier groupe, « Favoris »,
-              # occupe une rangée entière (CSS) ; les autres se rangent en colonnes
-              # équilibrées, les petits groupes l'un sous l'autre. hide-arrow :
+              # (atuin, obsidian, echo, kromgo). Les groupes se rangent en
+              # colonnes équilibrées (CSS), les petits sous un plus grand : l'ordre
+              # ci-dessous donne Favoris+Médias, Téléchargements, Outils+Jeux,
+              # Supervision, Infrastructure. hide-arrow :
               # sans flèche, toute la ligne devient cliquable (CSS).
               - type: bookmarks
                 title: Services
@@ -394,15 +395,6 @@ data:
                       - title: Kavita
                         url: https://kavita.${SECRET_DOMAIN}
                         icon: di:kavita
-                  - title: Jeux
-                    hide-arrow: true
-                    links:
-                      - title: RomM
-                        url: https://romm.${SECRET_DOMAIN}
-                        icon: di:romm
-                      - title: Crafty
-                        url: https://crafty.${SECRET_DOMAIN}
-                        icon: di:crafty-controller
                   - title: Téléchargements
                     hide-arrow: true
                     links:
@@ -451,6 +443,15 @@ data:
                       - title: IT-Tools
                         url: https://it-tools.${SECRET_DOMAIN}
                         icon: di:it-tools
+                  - title: Jeux
+                    hide-arrow: true
+                    links:
+                      - title: RomM
+                        url: https://romm.${SECRET_DOMAIN}
+                        icon: di:romm
+                      - title: Crafty
+                        url: https://crafty.${SECRET_DOMAIN}
+                        icon: di:crafty-controller
                   - title: Supervision
                     hide-arrow: true
                     links:
@@ -1811,7 +1812,7 @@ data:
        resserrées : la tuile ne doit pas dominer la page. ───────────── */
     .services .dynamic-columns {
       display: block;
-      columns: 5 11rem;
+      columns: 5 14rem;
       column-gap: 1.6rem;
       column-rule: 1px solid var(--pane-rule);
     }
@@ -1824,51 +1825,17 @@ data:
     .services .bookmarks-group-title {
       margin-bottom: 0.2rem;
     }
+    /* Un nom tient sur une ligne : sinon la colonne se décale. */
+    .services .bookmarks-link {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
     .widget.services .bookmarks-group li:has(.bookmarks-link-no-arrow) {
       padding-block: 0;
     }
     .widget.services .bookmarks-group li:has(.bookmarks-link-no-arrow) .bookmarks-icon-container {
       padding: 0.2rem 0;
-    }
-    /* Favoris : première rangée sur toute la largeur, icônes plus grandes,
-       un filet dessous. Le titre du groupe est inutile : c'est la rangée. */
-    .services .dynamic-columns > .bookmarks-group:first-child {
-      column-span: all;
-      margin-bottom: 1.2rem;
-      padding-bottom: 0.8rem;
-      border-bottom: 1px solid var(--pane-rule);
-    }
-    .services .bookmarks-group:first-child .bookmarks-group-title {
-      display: none;
-    }
-    .services .bookmarks-group:first-child .list {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 0.2rem 0.4rem;
-      margin: -0.4rem -0.9rem 0;
-    }
-    .widget.services .bookmarks-group:first-child li:has(.bookmarks-link-no-arrow) {
-      margin: 0;
-      padding: 0.4rem 0.9rem;
-      border-radius: 8px;
-    }
-    .services .bookmarks-group:first-child .flex {
-      gap: 1.2rem;
-    }
-    .services .bookmarks-group:first-child .bookmarks-icon {
-      width: 2.8rem;
-      height: 2.8rem;
-    }
-    .services .bookmarks-group:first-child .bookmarks-link {
-      font-size: var(--font-size-h3);
-    }
-    .services .bookmarks-group:first-child .bookmarks-link-no-arrow::after {
-      border-radius: 8px;
-    }
-    @media (max-width: 600px) {
-      .services .bookmarks-group:first-child .list {
-        grid-template-columns: repeat(2, 1fr);
-      }
     }
     /* LED d'état, juste après le nom. --led vient du widget led-src ; sans
        mesure, pas de LED. */
@@ -1881,11 +1848,6 @@ data:
       border-radius: 50%;
       background: var(--led, transparent);
       opacity: 0.65;
-    }
-    .services .bookmarks-group:first-child .flex::after {
-      width: 0.6rem;
-      height: 0.6rem;
-      margin-left: -0.4rem;
     }
     .widget.led-src {
       display: none;
