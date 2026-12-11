@@ -739,14 +739,12 @@ data:
                     cache: 1h
                     url: "https://api.themoviedb.org/3/movie/upcoming?api_key=$${TMDB_API_KEY}&language=fr-FR&region=FR"
                     template: |
-                      <div id="dynacat-fsk" data-k="$${TMDB_API_KEY}" data-d="${SECRET_DOMAIN}" onclick="(function(e){var q=document.getElementById('dynacat-fsq').value.trim(),a=e.dataset.k,d=e.dataset.d;if(!q)return;fetch('https://api.themoviedb.org/3/search/movie?api_key='+a+'&query='+encodeURIComponent(q)+'&language=fr-FR').then(function(r){return r.json()}).then(function(data){var h='<div style=\'display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px\'>';data.results.forEach(function(m){var img=m.poster_path?'<img src=\'https://image.tmdb.org/t/p/w92'+m.poster_path+'\' style=\'width:100%;aspect-ratio:2/3;object-fit:cover\'>':'<div style=\'width:100%;aspect-ratio:2/3;background:rgba(0,0,0,.1)\'></div>';h+='<a href=\'https://radarr.'+d+'/add/new?term='+encodeURIComponent(m.title)+'\' target=\'_blank\' style=\'text-decoration:none;color:inherit;display:block;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.06)\' onmouseover=\'this.style.opacity=.75\' onmouseout=\'this.style.opacity=1\'>'+img+'<div style=\'padding:8px\'><div style=\'font-weight:600;font-size:.85em;line-height:1.2\'>'+m.title+'</div><div style=\'font-size:.75em;opacity:.65;margin-top:3px\'>'+(m.release_date||'')+'</div><div style=\'font-size:.75em;margin-top:3px\'>⭐ '+(m.vote_average?m.vote_average.toFixed(1):'?')+'</div></div></a>';});h+='</div>';document.getElementById('dynacat-fsr').innerHTML=h;document.getElementById('dynacat-fsr').style.display='';document.getElementById('dynacat-fsd').style.display='none';});})(this)" style="display:none"></div>
-                      <div style="display:flex;gap:8px;margin-bottom:12px">
-                        <input id="dynacat-fsq" placeholder="Rechercher un film..." onkeydown="if(event.key==='Enter')document.getElementById('dynacat-fsk').click()" style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid rgba(0,0,0,.2);background:rgba(0,0,0,.05);font-size:.9em">
-                        <button onclick="document.getElementById('dynacat-fsk').click()" style="padding:6px 14px;border-radius:6px;background:rgba(0,0,0,.1);border:none;cursor:pointer;font-size:.9em">→</button>
-                        <button onclick="document.getElementById('dynacat-fsq').value='';document.getElementById('dynacat-fsr').style.display='none';document.getElementById('dynacat-fsd').style.display=''" style="padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.06);border:none;cursor:pointer;font-size:.9em;opacity:.6">✕</button>
-                      </div>
-                      <div id="dynacat-fsr" style="display:none"></div>
-                      <div id="dynacat-fsd">
+                      {{/* La recherche ouvre Seerr : pas de clé TMDB dans le navigateur. */}}
+                      <form action="https://seerr.${SECRET_DOMAIN}/search" method="get" target="_blank" style="display:flex;gap:8px;margin-bottom:12px">
+                        <input name="query" required placeholder="Chercher un film dans Seerr…" style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid rgba(0,0,0,.2);background:rgba(0,0,0,.05);font-size:.9em">
+                        <button type="submit" style="padding:6px 14px;border-radius:6px;background:rgba(0,0,0,.1);border:none;cursor:pointer;font-size:.9em">→</button>
+                      </form>
+                      <div>
                       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px">
                       {{range .JSON.Array "results"}}
                       <a href="https://radarr.${SECRET_DOMAIN}/add/new?term={{.String "title"}}" target="_blank" style="text-decoration:none;color:inherit;display:block;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.06)" onmouseover="this.style.opacity=.75" onmouseout="this.style.opacity=1">
@@ -767,14 +765,12 @@ data:
                     cache: 30m
                     url: "https://api.themoviedb.org/3/trending/tv/week?api_key=$${TMDB_API_KEY}&language=fr-FR"
                     template: |
-                      <div id="dynacat-slk" data-k="$${TMDB_API_KEY}" data-d="${SECRET_DOMAIN}" onclick="(function(e){var q=document.getElementById('dynacat-slq').value.trim(),a=e.dataset.k,d=e.dataset.d;if(!q)return;fetch('https://api.themoviedb.org/3/search/tv?api_key='+a+'&query='+encodeURIComponent(q)+'&language=fr-FR').then(function(r){return r.json()}).then(function(data){var h='<div style=\'display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px\'>';data.results.forEach(function(m){var img=m.poster_path?'<img src=\'https://image.tmdb.org/t/p/w92'+m.poster_path+'\' style=\'width:100%;aspect-ratio:2/3;object-fit:cover\'>':'<div style=\'width:100%;aspect-ratio:2/3;background:rgba(0,0,0,.1)\'></div>';h+='<a href=\'https://sonarr.'+d+'/add/new?term='+encodeURIComponent(m.name)+'\' target=\'_blank\' style=\'text-decoration:none;color:inherit;display:block;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.06)\' onmouseover=\'this.style.opacity=.75\' onmouseout=\'this.style.opacity=1\'>'+img+'<div style=\'padding:8px\'><div style=\'font-weight:600;font-size:.85em;line-height:1.2\'>'+m.name+'</div><div style=\'font-size:.75em;opacity:.65;margin-top:3px\'>'+(m.first_air_date||'')+'</div><div style=\'font-size:.75em;margin-top:3px\'>⭐ '+(m.vote_average?m.vote_average.toFixed(1):'?')+'</div></div></a>';});h+='</div>';document.getElementById('dynacat-slr').innerHTML=h;document.getElementById('dynacat-slr').style.display='';document.getElementById('dynacat-sld').style.display='none';});})(this)" style="display:none"></div>
-                      <div style="display:flex;gap:8px;margin-bottom:12px">
-                        <input id="dynacat-slq" placeholder="Ajouter une série..." onkeydown="if(event.key==='Enter')document.getElementById('dynacat-slk').click()" style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid rgba(0,0,0,.2);background:rgba(0,0,0,.05);font-size:.9em">
-                        <button onclick="document.getElementById('dynacat-slk').click()" style="padding:6px 14px;border-radius:6px;background:rgba(0,0,0,.1);border:none;cursor:pointer;font-size:.9em">→</button>
-                        <button onclick="document.getElementById('dynacat-slq').value='';document.getElementById('dynacat-slr').style.display='none';document.getElementById('dynacat-sld').style.display=''" style="padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.06);border:none;cursor:pointer;font-size:.9em;opacity:.6">✕</button>
-                      </div>
-                      <div id="dynacat-slr" style="display:none"></div>
-                      <div id="dynacat-sld">
+                      {{/* La recherche ouvre Seerr : pas de clé TMDB dans le navigateur. */}}
+                      <form action="https://seerr.${SECRET_DOMAIN}/search" method="get" target="_blank" style="display:flex;gap:8px;margin-bottom:12px">
+                        <input name="query" required placeholder="Chercher une série dans Seerr…" style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid rgba(0,0,0,.2);background:rgba(0,0,0,.05);font-size:.9em">
+                        <button type="submit" style="padding:6px 14px;border-radius:6px;background:rgba(0,0,0,.1);border:none;cursor:pointer;font-size:.9em">→</button>
+                      </form>
+                      <div>
                       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px">
                       {{range .JSON.Array "results"}}
                       <a href="https://sonarr.${SECRET_DOMAIN}/add/new?term={{.String "name"}}" target="_blank" style="text-decoration:none;color:inherit;display:block;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.06)" onmouseover="this.style.opacity=.75" onmouseout="this.style.opacity=1">
@@ -795,14 +791,12 @@ data:
                     cache: 1h
                     url: "https://api.themoviedb.org/3/discover/tv?api_key=$${TMDB_API_KEY}&with_genres=16&with_original_language=ja&sort_by=first_air_date.desc&first_air_date.gte=2024-01-01&language=fr-FR"
                     template: |
-                      <div id="dynacat-ask" data-k="$${TMDB_API_KEY}" data-d="${SECRET_DOMAIN}" onclick="(function(e){var q=document.getElementById('dynacat-asq').value.trim(),a=e.dataset.k,d=e.dataset.d;if(!q)return;fetch('https://api.themoviedb.org/3/search/tv?api_key='+a+'&query='+encodeURIComponent(q)+'&language=fr-FR').then(function(r){return r.json()}).then(function(data){var h='<div style=\'display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px\'>';data.results.forEach(function(m){var img=m.poster_path?'<img src=\'https://image.tmdb.org/t/p/w92'+m.poster_path+'\' style=\'width:100%;aspect-ratio:2/3;object-fit:cover\'>':'<div style=\'width:100%;aspect-ratio:2/3;background:rgba(0,0,0,.1)\'></div>';h+='<a href=\'https://sonarr.'+d+'/add/new?term='+encodeURIComponent(m.name)+'\' target=\'_blank\' style=\'text-decoration:none;color:inherit;display:block;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.06)\' onmouseover=\'this.style.opacity=.75\' onmouseout=\'this.style.opacity=1\'>'+img+'<div style=\'padding:8px\'><div style=\'font-weight:600;font-size:.85em;line-height:1.2\'>'+m.name+'</div><div style=\'font-size:.75em;opacity:.65;margin-top:3px\'>'+(m.first_air_date||'')+'</div><div style=\'font-size:.75em;margin-top:3px\'>⭐ '+(m.vote_average?m.vote_average.toFixed(1):'?')+'</div></div></a>';});h+='</div>';document.getElementById('dynacat-asr').innerHTML=h;document.getElementById('dynacat-asr').style.display='';document.getElementById('dynacat-asd').style.display='none';});})(this)" style="display:none"></div>
-                      <div style="display:flex;gap:8px;margin-bottom:12px">
-                        <input id="dynacat-asq" placeholder="Rechercher un animé..." onkeydown="if(event.key==='Enter')document.getElementById('dynacat-ask').click()" style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid rgba(0,0,0,.2);background:rgba(0,0,0,.05);font-size:.9em">
-                        <button onclick="document.getElementById('dynacat-ask').click()" style="padding:6px 14px;border-radius:6px;background:rgba(0,0,0,.1);border:none;cursor:pointer;font-size:.9em">→</button>
-                        <button onclick="document.getElementById('dynacat-asq').value='';document.getElementById('dynacat-asr').style.display='none';document.getElementById('dynacat-asd').style.display=''" style="padding:6px 10px;border-radius:6px;background:rgba(0,0,0,.06);border:none;cursor:pointer;font-size:.9em;opacity:.6">✕</button>
-                      </div>
-                      <div id="dynacat-asr" style="display:none"></div>
-                      <div id="dynacat-asd">
+                      {{/* La recherche ouvre Seerr : pas de clé TMDB dans le navigateur. */}}
+                      <form action="https://seerr.${SECRET_DOMAIN}/search" method="get" target="_blank" style="display:flex;gap:8px;margin-bottom:12px">
+                        <input name="query" required placeholder="Chercher un animé dans Seerr…" style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid rgba(0,0,0,.2);background:rgba(0,0,0,.05);font-size:.9em">
+                        <button type="submit" style="padding:6px 14px;border-radius:6px;background:rgba(0,0,0,.1);border:none;cursor:pointer;font-size:.9em">→</button>
+                      </form>
+                      <div>
                       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px">
                       {{range .JSON.Array "results"}}
                       <a href="https://sonarr.${SECRET_DOMAIN}/add/new?term={{.String "name"}}" target="_blank" style="text-decoration:none;color:inherit;display:block;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.06)" onmouseover="this.style.opacity=.75" onmouseout="this.style.opacity=1">
@@ -856,17 +850,26 @@ data:
                 headers:
                   X-Api-Key: $${SEERR_API_KEY}
                 template: |
-                  {{$results := .JSON.Array "results"}}
-                  {{if eq (len $results) 0}}
+                  {{/* Côté serveur : titres et affiches viennent de Seerr, sans clé TMDB dans le navigateur. */}}
+                  {{ $results := .JSON.Array "results" }}
+                  {{ if eq (len $results) 0 }}
                   <div style="font-size:.85em;opacity:.5">Aucune demande récente</div>
-                  {{else}}
-                  <div id="dynacat-srq" class="gls-trigger" data-k="$${TMDB_API_KEY}" data-d="${SECRET_DOMAIN}" onanimationstart="(function(el){var k=el.dataset.k,d=el.dataset.d;var divs=Array.from(el.querySelectorAll('.srq-item'));if(!divs.length){el.innerHTML='<div style=\'font-size:.85em;opacity:.5\'>Aucune demande récente</div>';return;}Promise.all(divs.map(function(dv){var t=dv.dataset.t,id=+dv.dataset.id,ms=+dv.dataset.ms,rs=+dv.dataset.rs,who=dv.dataset.who;if(!id)return Promise.resolve({t:t,ms:ms,rs:rs,who:who,x:null});return fetch('https://api.themoviedb.org/3/'+(t==='movie'?'movie':'tv')+'/'+id+'?api_key='+k+'&language=fr-FR').then(function(r){return r.json()}).then(function(x){return{t:t,ms:ms,rs:rs,who:who,x:x}}).catch(function(){return{t:t,ms:ms,rs:rs,who:who,x:null}});})).then(function(list){var h='<div style=\'display:flex;flex-direction:column;gap:5px\'>';list.forEach(function(it){var sc=it.rs===3?'#ef4444':it.ms===5?'#22c55e':it.ms>=3?'#a855f7':'#f59e0b';var sl=it.rs===3?'Refusé':it.ms===5?'Disponible':it.ms===3?'En cours':it.ms===4?'Partiel':'En attente';var title=it.x?(it.x.title||it.x.name||'?'):(it.t==='movie'?'Film':'Série');var year=it.x&&(it.x.release_date||it.x.first_air_date||'').slice(0,4);var poster=it.x&&it.x.poster_path?'<img src=\'https://image.tmdb.org/t/p/w92'+it.x.poster_path+'\' style=\'width:36px;min-width:36px;height:54px;object-fit:cover;border-radius:4px;flex-shrink:0\'>':'<div style=\'width:36px;min-width:36px;height:54px;background:rgba(0,0,0,.2);border-radius:4px;flex-shrink:0;display:flex;align-items:center;justify-content:center\'>&#127916;</div>';h+='<div style=\'display:flex;gap:8px;align-items:flex-start;padding:6px 8px;background:rgba(0,0,0,.08);border-radius:6px;border-left:3px solid '+sc+'\'>'+poster+'<div style=\'min-width:0;flex:1\'><div style=\'font-weight:600;font-size:.8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\'>'+title+(year?' <span style=\'opacity:.4;font-weight:400\'>('+year+')</span>':'')+'</div><div style=\'display:flex;justify-content:space-between;font-size:.68em;margin-top:3px\'><span style=\'color:'+sc+'\'>'+sl+'</span><span style=\'opacity:.55\'>'+(it.who||'')+'</span></div></div></div>';});h+='</div><div style=\'text-align:right;margin-top:4px\'><a href=\'https://seerr.'+d+'\' target=\'_blank\' style=\'font-size:.7em;opacity:.5\'>Seerr →</a></div>';el.innerHTML=h;});})(this)">
-                  {{range $results}}
-                  <div class="srq-item" style="display:none" data-t='{{.String "type"}}' data-id='{{.Int "media.tmdbId"}}' data-ms='{{.Int "media.status"}}' data-rs='{{.Int "status"}}' data-who='{{.String "requestedBy.displayName"}}'></div>
-                  {{end}}
-                  Chargement...
+                  {{ else }}
+                  <div style="display:flex;flex-direction:column;gap:5px">
+                  {{ range $results }}{{ $t := .String "type" }}{{ $id := .String "media.tmdbId" }}{{ $ms := .Int "media.status" }}{{ $rs := .Int "status" }}
+                  {{ $sc := "#f59e0b" }}{{ $sl := "En attente" }}
+                  {{ if eq $rs 3 }}{{ $sc = "#ef4444" }}{{ $sl = "Refusé" }}{{ else if eq $ms 5 }}{{ $sc = "#22c55e" }}{{ $sl = "Disponible" }}{{ else if eq $ms 4 }}{{ $sc = "#a855f7" }}{{ $sl = "Partiel" }}{{ else if eq $ms 3 }}{{ $sc = "#a855f7" }}{{ $sl = "En cours" }}{{ end }}
+                  {{ $kind := "tv" }}{{ $title := "Série" }}{{ if eq $t "movie" }}{{ $kind = "movie" }}{{ $title = "Film" }}{{ end }}
+                  {{ $year := "" }}{{ $poster := "" }}
+                  {{ if and (ne $id "") (ne $id "0") }}{{ $x := newRequest (concat "http://seerr.media.svc.cluster.local:5055/api/v1/" $kind "/" $id) | withParameter "language" "fr" | withHeader "X-Api-Key" "$${SEERR_API_KEY}" | getResponse }}
+                  {{ if eq $x.Response.StatusCode 200 }}{{ $n := $x.JSON.String "title" }}{{ if eq $n "" }}{{ $n = $x.JSON.String "name" }}{{ end }}{{ if ne $n "" }}{{ $title = $n }}{{ end }}
+                  {{ $dt := $x.JSON.String "releaseDate" }}{{ if eq $dt "" }}{{ $dt = $x.JSON.String "firstAirDate" }}{{ end }}{{ if ge (len $dt) 4 }}{{ $year = slice $dt 0 4 }}{{ end }}
+                  {{ $poster = $x.JSON.String "posterPath" }}{{ end }}{{ end }}
+                  <div style="display:flex;gap:8px;align-items:flex-start;padding:6px 8px;background:rgba(0,0,0,.08);border-radius:6px;border-left:3px solid {{ $sc }}">{{ if $poster }}<img src="https://image.tmdb.org/t/p/w92{{ $poster }}" loading="lazy" style="width:36px;min-width:36px;height:54px;object-fit:cover;border-radius:4px;flex-shrink:0">{{ else }}<div style="width:36px;min-width:36px;height:54px;background:rgba(0,0,0,.2);border-radius:4px;flex-shrink:0;display:flex;align-items:center;justify-content:center">&#127916;</div>{{ end }}<div style="min-width:0;flex:1"><div style="font-weight:600;font-size:.8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ $title }}{{ if $year }} <span style="opacity:.4;font-weight:400">({{ $year }})</span>{{ end }}</div><div style="display:flex;justify-content:space-between;font-size:.68em;margin-top:3px"><span style="color:{{ $sc }}">{{ $sl }}</span><span style="opacity:.55">{{ .String "requestedBy.displayName" }}</span></div></div></div>
+                  {{ end }}
                   </div>
-                  {{end}}
+                  <div style="text-align:right;margin-top:4px"><a href="https://seerr.${SECRET_DOMAIN}" target="_blank" style="font-size:.7em;opacity:.5">Seerr →</a></div>
+                  {{ end }}
 
               - type: group
                 widgets:
@@ -926,7 +929,15 @@ data:
                       {{end}}
                       <div class="gls-sep"></div>
                       <div class="gls-section-hdr">SORTIES FILMS (FR)</div>
-                      <div id="dynacat-sfr" class="gls-trigger" data-k="$${TMDB_API_KEY}" onanimationstart="(function(el){var n=new Date(),t=n.toISOString().slice(0,10),f=new Date(n.getTime()+180*864e5).toISOString().slice(0,10);fetch('https://api.themoviedb.org/3/discover/movie?api_key='+el.dataset.k+'&language=fr-FR&region=FR&with_release_type=3&release_date.gte='+t+'&release_date.lte='+f+'&sort_by=release_date.asc').then(function(r){return r.json()}).then(function(d){var h='<div style=\'display:grid;grid-template-columns:repeat(3,1fr);gap:5px\'>';(d.results||[]).slice(0,9).forEach(function(m){var p=m.poster_path?'<img src=\'https://image.tmdb.org/t/p/w92'+m.poster_path+'\' style=\'width:100%;aspect-ratio:2/3;object-fit:cover\'>':'<div style=\'width:100%;aspect-ratio:2/3;background:rgba(0,0,0,.15)\'></div>';h+='<a href=\'https://www.themoviedb.org/movie/'+m.id+'\' target=\'_blank\' style=\'text-decoration:none;color:inherit;display:block;border-radius:5px;overflow:hidden;background:rgba(0,0,0,.06)\' onmouseover=\'this.style.opacity=.75\' onmouseout=\'this.style.opacity=1\'>'+p+'<div style=\'padding:4px\'><div style=\'font-weight:600;font-size:.7em;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden\'>'+(m.title||'')+'</div><div style=\'font-size:.65em;opacity:.6;margin-top:1px\'>'+(m.release_date||'')+'</div></div></a>';});h+='</div>';el.innerHTML=h||'<div style=\'font-size:.85em;opacity:.5\'>Aucune sortie à venir</div>';});})(this)">Chargement...</div>
+                      {{/* Côté serveur : la clé TMDB ne quitte pas Dynacat. */}}
+                      {{ $d := newRequest "https://api.themoviedb.org/3/discover/movie" | withParameter "api_key" "$${TMDB_API_KEY}" | withParameter "language" "fr-FR" | withParameter "region" "FR" | withParameter "with_release_type" "3" | withParameter "release_date.gte" (now | formatTime "2006-01-02") | withParameter "release_date.lte" (offsetNow "4320h" | formatTime "2006-01-02") | withParameter "sort_by" "release_date.asc" | getResponse }}
+                      {{ $res := $d.JSON.Array "results" }}
+                      {{ if eq (len $res) 0 }}<div style="font-size:.85em;opacity:.5">Aucune sortie à venir</div>
+                      {{ else }}<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px">
+                      {{ range $i, $m := $res }}{{ if lt $i 9 }}{{ $pp := $m.String "poster_path" }}
+                      <a href="https://www.themoviedb.org/movie/{{ $m.String "id" }}" target="_blank" style="text-decoration:none;color:inherit;display:block;border-radius:5px;overflow:hidden;background:rgba(0,0,0,.06)" onmouseover="this.style.opacity=.75" onmouseout="this.style.opacity=1">{{ if $pp }}<img src="https://image.tmdb.org/t/p/w92{{ $pp }}" loading="lazy" style="width:100%;aspect-ratio:2/3;object-fit:cover">{{ else }}<div style="width:100%;aspect-ratio:2/3;background:rgba(0,0,0,.15)"></div>{{ end }}<div style="padding:4px"><div style="font-weight:600;font-size:.7em;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ $m.String "title" }}</div><div style="font-size:.65em;opacity:.6;margin-top:1px">{{ $m.String "release_date" }}</div></div></a>
+                      {{ end }}{{ end }}</div>
+                      {{ end }}
 
                   - type: custom-api
                     title: Séries
@@ -965,7 +976,15 @@ data:
                       {{ end }}{{ end }}
                       <div class="gls-sep"></div>
                       <div class="gls-section-hdr">NOUVELLES SAISONS</div>
-                      <div id="dynacat-nsa" class="gls-trigger" data-k="$${TMDB_API_KEY}" onanimationstart="(function(el){var n=new Date(),t=n.toISOString().slice(0,10),f=new Date(n.getTime()+60*864e5).toISOString().slice(0,10);fetch('https://api.themoviedb.org/3/discover/tv?api_key='+el.dataset.k+'&language=fr-FR&with_genres=16&with_original_language=ja&first_air_date.gte='+t+'&first_air_date.lte='+f+'&sort_by=first_air_date.asc').then(function(r){return r.json()}).then(function(d){var h='<div style=\'display:grid;grid-template-columns:repeat(3,1fr);gap:5px\'>';(d.results||[]).slice(0,9).forEach(function(m){var p=m.poster_path?'<img src=\'https://image.tmdb.org/t/p/w92'+m.poster_path+'\' style=\'width:100%;aspect-ratio:2/3;object-fit:cover\'>':'<div style=\'width:100%;aspect-ratio:2/3;background:rgba(0,0,0,.15)\'></div>';h+='<a href=\'https://www.themoviedb.org/tv/'+m.id+'\' target=\'_blank\' style=\'text-decoration:none;color:inherit;display:block;border-radius:5px;overflow:hidden;background:rgba(0,0,0,.06)\' onmouseover=\'this.style.opacity=.75\' onmouseout=\'this.style.opacity=1\'>'+p+'<div style=\'padding:4px\'><div style=\'font-weight:600;font-size:.7em;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden\'>'+(m.name||'')+'</div><div style=\'font-size:.65em;opacity:.6;margin-top:1px\'>'+(m.first_air_date||'')+'</div></div></a>';});h+='</div>';el.innerHTML=h||'<div style=\'font-size:.85em;opacity:.5\'>Aucune sortie à venir</div>';});})(this)">Chargement...</div>
+                      {{/* Côté serveur : la clé TMDB ne quitte pas Dynacat. */}}
+                      {{ $d := newRequest "https://api.themoviedb.org/3/discover/tv" | withParameter "api_key" "$${TMDB_API_KEY}" | withParameter "language" "fr-FR" | withParameter "with_genres" "16" | withParameter "with_original_language" "ja" | withParameter "first_air_date.gte" (now | formatTime "2006-01-02") | withParameter "first_air_date.lte" (offsetNow "1440h" | formatTime "2006-01-02") | withParameter "sort_by" "first_air_date.asc" | getResponse }}
+                      {{ $res := $d.JSON.Array "results" }}
+                      {{ if eq (len $res) 0 }}<div style="font-size:.85em;opacity:.5">Aucune sortie à venir</div>
+                      {{ else }}<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px">
+                      {{ range $i, $m := $res }}{{ if lt $i 9 }}{{ $pp := $m.String "poster_path" }}
+                      <a href="https://www.themoviedb.org/tv/{{ $m.String "id" }}" target="_blank" style="text-decoration:none;color:inherit;display:block;border-radius:5px;overflow:hidden;background:rgba(0,0,0,.06)" onmouseover="this.style.opacity=.75" onmouseout="this.style.opacity=1">{{ if $pp }}<img src="https://image.tmdb.org/t/p/w92{{ $pp }}" loading="lazy" style="width:100%;aspect-ratio:2/3;object-fit:cover">{{ else }}<div style="width:100%;aspect-ratio:2/3;background:rgba(0,0,0,.15)"></div>{{ end }}<div style="padding:4px"><div style="font-weight:600;font-size:.7em;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ $m.String "name" }}</div><div style="font-size:.65em;opacity:.6;margin-top:1px">{{ $m.String "first_air_date" }}</div></div></a>
+                      {{ end }}{{ end }}</div>
+                      {{ end }}
 
                   - type: custom-api
                     title: Livres
