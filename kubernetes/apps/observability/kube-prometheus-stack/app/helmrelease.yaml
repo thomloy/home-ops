@@ -99,6 +99,14 @@ spec:
                   storage: 50Gi
     prometheus-node-exporter:
       fullnameOverride: node-exporter
+      # Root, sans aucune capacité : le noyau réserve à root la lecture des
+      # compteurs d'énergie RAPL (/sys/class/powercap/*/energy_uj), dont le
+      # tableau de bord tire la consommation des processeurs.
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        runAsNonRoot: false
+        fsGroup: 0
     kube-state-metrics:
       fullnameOverride: kube-state-metrics
       # Let KSM read CNPG Backup CRs and expose their phase + creation time, so
