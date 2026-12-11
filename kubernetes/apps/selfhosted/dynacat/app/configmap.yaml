@@ -931,10 +931,35 @@ data:
               - type: custom-api
                 title: NAS HDD
                 cache: 60s
-                url: "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query?query=label_replace(max+by+(device)(smartctl_device_temperature%7Bjob%3D%22smartctl-exporter%22%2Ctemperature_type%3D%22current%22%7D)%2C%22t%22%2C%22TMP%22%2C%22%22%2C%22%22)+or+label_replace(max+by+(device)(smartctl_device_smart_status%7Bjob%3D%22smartctl-exporter%22%7D)%2C%22t%22%2C%22HLT%22%2C%22%22%2C%22%22)"
+                url: "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query?query=label_replace(max+by+(device)(smartctl_device_temperature%7Bjob%3D%22smartctl-exporter%22%2Ctemperature_type%3D%22current%22%7D)%2C%22t%22%2C%22TMP%22%2C%22%22%2C%22%22)+or+label_replace(max+by+(device)(smartctl_device_smart_status%7Bjob%3D%22smartctl-exporter%22%7D)%2C%22t%22%2C%22HLT%22%2C%22%22%2C%22%22)+or+label_replace(max(node_zfs_zpool_state%7Binstance%3D%22${NAS_IP}%3A9100%22%2Czpool%3D%22HDD1X4%22%2Cstate%3D%22online%22%7D)%2C%22t%22%2C%22ZS%22%2C%22%22%2C%22%22)+or+label_replace(max+by+(state)(node_zfs_zpool_state%7Binstance%3D%22${NAS_IP}%3A9100%22%2Czpool%3D%22HDD1X4%22%2Cstate!%3D%22online%22%7D%3D%3D1)%2C%22t%22%2C%22ZB%22%2C%22%22%2C%22%22)+or+label_replace(count(smartctl_device_smart_status%7Binstance%3D%22${NAS_IP}%3A9633%22%2Cdevice%3D~%22sd.*%22%7D%3D%3D1)%2C%22t%22%2C%22DK%22%2C%22%22%2C%22%22)+or+label_replace(max(up%7Binstance%3D%22${NAS_IP}%3A9633%22%7D)%2C%22t%22%2C%22SU%22%2C%22%22%2C%22%22)"
                 template: |
                   {{$results := .JSON.Array "data.result"}}
+                  {{/* RAID : mêmes requêtes et mêmes règles que la ligne RAID de l'Accueil. */}}
+                  {{ $zs := (.JSON.Get "data.result.#[metric.t==\"ZS\"].value.1").Str }}
+                  {{ $zb := (.JSON.Get "data.result.#[metric.t==\"ZB\"].metric.state").Str }}
+                  {{ $dk := (.JSON.Get "data.result.#[metric.t==\"DK\"].value.1").Str }}
+                  {{ $su := (.JSON.Get "data.result.#[metric.t==\"SU\"].value.1").Str }}
+                  {{ if and (eq $dk "") (eq $su "1") }}{{ $dk = "0" }}{{ end }}
+                  {{ $rnone := and (eq $zs "") (eq $dk "") }}
+                  {{ $rbad := or (eq $zs "0") (and (ne $dk "") (ne $dk "4")) }}
+                  {{ $rst := "état inconnu" }}
+                  {{ if eq $zs "1" }}{{ if or $rbad (eq $dk "") }}{{ $rst = "en ligne" }}{{ else }}{{ $rst = "sain" }}{{ end }}
+                  {{ else if eq $zb "degraded" }}{{ $rst = "dégradé" }}
+                  {{ else if eq $zb "faulted" }}{{ $rst = "en panne" }}
+                  {{ else if eq $zb "offline" }}{{ $rst = "hors ligne" }}
+                  {{ else if eq $zb "unavail" }}{{ $rst = "indisponible" }}
+                  {{ else if eq $zb "removed" }}{{ $rst = "retiré" }}
+                  {{ else if eq $zb "suspended" }}{{ $rst = "suspendu" }}
+                  {{ else if ne $zb "" }}{{ $rst = $zb }}{{ end }}
+                  {{ $rcol := "#22c55e" }}{{ if $rnone }}{{ $rcol = "rgba(255,255,255,.35)" }}{{ else if $rbad }}{{ $rcol = "#ef4444" }}{{ else if or (eq $zs "") (eq $dk "") }}{{ $rcol = "#f59e0b" }}{{ end }}
                   <div style="display:flex;flex-direction:column;gap:2px;padding:1px 0">
+                  <div style="font-size:.7em;font-weight:700;color:#f0d9a0;letter-spacing:.06em;margin-bottom:4px">NAS — RAID HDD1X4</div>
+                  <div style="display:flex;align-items:center;gap:6px;margin-bottom:{{ if $rbad }}2{{ else }}8{{ end }}px">
+                    <span style="width:7px;height:7px;border-radius:50%;background:{{ $rcol }}"></span>
+                    <span style="font-size:.8em;font-weight:700;color:{{ $rcol }}">{{ if $rnone }}pas de données{{ else }}{{ $rst }}{{ end }}</span>
+                    {{ if not $rnone }}<span style="font-size:.7em;opacity:.75;margin-left:auto">{{ if ne $dk "" }}{{ $dk }}/4 disques OK{{ else }}SMART indisponible{{ end }}</span>{{ end }}
+                  </div>
+                  {{ if $rbad }}<div style="font-size:.7em;font-weight:700;color:#ef4444;margin-bottom:8px">Disque à remplacer</div>{{ end }}
                   <div style="font-size:.7em;font-weight:700;color:#f0d9a0;letter-spacing:.06em;margin-bottom:4px">NAS — DISQUES</div>
                   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">
                   {{range $results}}{{if eq (.String "metric.t") "HLT"}}
