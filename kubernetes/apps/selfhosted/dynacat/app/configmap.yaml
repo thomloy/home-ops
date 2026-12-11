@@ -624,7 +624,7 @@ data:
                 cache: 2m
                 url: "http://seerr.media.svc.cluster.local:5055/api/v1/request?take=8&sort=added"
                 headers:
-                  X-Api-Key: "MTc3NTMzODA5NjkxOTgxYzMwMmM5LTkwOWMtNDIxZi04M2Q4LTZhYzc5NjMyYzQwZg=="
+                  X-Api-Key: $${SEERR_API_KEY}
                 template: |
                   {{$results := .JSON.Array "results"}}
                   {{if eq (len $results) 0}}
