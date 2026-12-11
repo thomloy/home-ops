@@ -167,8 +167,9 @@ data:
                     </div>
                     <a class="hl-more" href="/infra">Voir le détail</a>
                   </div>
-              # Extrait de la page Média : les épisodes des 14 prochains jours et
-              # les films des 90 prochains. Côté serveur, les clés restent ici.
+              # Extrait de la page Média : les épisodes des 60 prochains jours et
+              # les films des 90 prochains (rubrique masquée s'il n'y en a pas).
+              # Côté serveur, les clés restent ici.
               - type: custom-api
                 title: À venir
                 cache: 30m
@@ -176,14 +177,14 @@ data:
                 headers:
                   X-Api-Key: $${SONARR_API_KEY}
                 template: |
-                  {{ $cal := newRequest "http://sonarr.downloads.svc.cluster.local:8989/api/v3/calendar" | withParameter "start" (now | formatTime "2006-01-02") | withParameter "end" (offsetNow "336h" | formatTime "2006-01-02") | withParameter "unmonitored" "false" | withParameter "includeSeries" "true" | withHeader "X-Api-Key" "$${SONARR_API_KEY}" | getResponse }}
+                  {{ $cal := newRequest "http://sonarr.downloads.svc.cluster.local:8989/api/v3/calendar" | withParameter "start" (now | formatTime "2006-01-02") | withParameter "end" (offsetNow "1440h" | formatTime "2006-01-02") | withParameter "unmonitored" "false" | withParameter "includeSeries" "true" | withHeader "X-Api-Key" "$${SONARR_API_KEY}" | getResponse }}
                   {{ $mv := newRequest "http://radarr.downloads.svc.cluster.local:7878/api/v3/calendar" | withParameter "start" (now | formatTime "2006-01-02") | withParameter "end" (offsetNow "2160h" | formatTime "2006-01-02") | withParameter "unmonitored" "false" | withHeader "X-Api-Key" "$${RADARR_API_KEY}" | getResponse }}
                   {{ $eps := $cal.JSON.Array "@this" }}
                   {{ $films := $mv.JSON.Array "@this" }}
                   <div class="up">
                     <div class="up-h">Épisodes</div>
                     {{ if ne $cal.Response.StatusCode 200 }}<div class="up-none">Sonarr injoignable</div>
-                    {{ else if eq (len $eps) 0 }}<div class="up-none">Rien dans les 14 jours</div>
+                    {{ else if eq (len $eps) 0 }}<div class="up-none">Rien dans les 60 jours</div>
                     {{ else }}{{ range $i, $e := $eps }}{{ if lt $i 6 }}{{ $d := $e.String "airDateUtc" }}
                     <a class="up-row" href="https://sonarr.${SECRET_DOMAIN}/series/{{ $e.String "series.titleSlug" }}" target="_blank" rel="noreferrer" title="{{ $e.String "title" }}">
                       <span class="up-d">{{ if ge (len $d) 10 }}{{ slice $d 8 10 }}/{{ slice $d 5 7 }}{{ end }}</span>
@@ -191,10 +192,8 @@ data:
                       <span class="up-s">{{ printf "S%02dE%02d" ($e.Int "seasonNumber") ($e.Int "episodeNumber") }}</span>
                     </a>
                     {{ end }}{{ end }}{{ end }}
-                    <div class="up-h">Films</div>
-                    {{ if ne $mv.Response.StatusCode 200 }}<div class="up-none">Radarr injoignable</div>
-                    {{ else if eq (len $films) 0 }}<div class="up-none">Rien dans les 90 jours</div>
-                    {{ else }}{{ range $i, $m := $films }}{{ if lt $i 4 }}{{ $d := $m.String "inCinemas" }}{{ if eq $d "" }}{{ $d = $m.String "digitalRelease" }}{{ end }}
+                    {{ if ne $mv.Response.StatusCode 200 }}<div class="up-h">Films</div><div class="up-none">Radarr injoignable</div>
+                    {{ else if gt (len $films) 0 }}<div class="up-h">Films</div>{{ range $i, $m := $films }}{{ if lt $i 4 }}{{ $d := $m.String "inCinemas" }}{{ if eq $d "" }}{{ $d = $m.String "digitalRelease" }}{{ end }}
                     <a class="up-row" href="https://radarr.${SECRET_DOMAIN}/movie/{{ $m.String "tmdbId" }}" target="_blank" rel="noreferrer">
                       <span class="up-d">{{ if ge (len $d) 10 }}{{ slice $d 8 10 }}/{{ slice $d 5 7 }}{{ end }}</span>
                       <span class="up-t">{{ $m.String "title" }}</span>
@@ -228,13 +227,45 @@ data:
                   {{ end }}</div>
                   {{ end }}
               # Le dépôt qui décrit tout le reste : PR ouvertes (Renovate surtout)
-              # et derniers commits.
-              - type: repository
-                repository: thomloy/home-ops
-                token: $${GITHUB_TOKEN}
-                pull-requests-limit: 5
-                issues-limit: -1
-                commits-limit: 3
+              # et derniers commits. En français, d'où le custom-api plutôt que le
+              # widget « repository » de Dynacat.
+              - type: custom-api
+                title: Dépôt
+                cache: 5m
+                url: "https://api.github.com/search/issues?q=repo:thomloy/home-ops+type:pr+state:open&sort=updated&per_page=5"
+                headers:
+                  Authorization: Bearer $${GITHUB_TOKEN}
+                  Accept: application/vnd.github+json
+                subrequests:
+                  commits:
+                    url: "https://api.github.com/repos/thomloy/home-ops/commits?per_page=3"
+                    headers:
+                      Authorization: Bearer $${GITHUB_TOKEN}
+                      Accept: application/vnd.github+json
+                template: |
+                  {{ $prs := .JSON.Array "items" }}
+                  {{ $n := .JSON.Int "total_count" }}
+                  {{ $co := .Subrequest "commits" }}
+                  <div class="up">
+                    <div class="up-h">PR ouvertes{{ if gt $n 0 }} · {{ $n }}{{ end }}</div>
+                    {{ if ne .Response.StatusCode 200 }}<div class="up-none">GitHub injoignable</div>
+                    {{ else if eq (len $prs) 0 }}<div class="up-none">Aucune</div>
+                    {{ else }}{{ range $prs }}
+                    <a class="up-row" href="{{ .String "html_url" }}" target="_blank" rel="noreferrer" title="{{ .String "title" }}">
+                      <span class="up-d">#{{ .Int "number" }}</span>
+                      <span class="up-t">{{ .String "title" }}</span>
+                    </a>
+                    {{ end }}{{ end }}
+                    <div class="up-h">Derniers commits</div>
+                    {{ if ne $co.Response.StatusCode 200 }}<div class="up-none">GitHub injoignable</div>
+                    {{ else }}{{ range $co.JSON.Array "@this" }}
+                    <a class="up-row up-row-2" href="{{ .String "html_url" }}" target="_blank" rel="noreferrer">
+                      <span class="up-t">{{ .String "commit.message" | findMatch "^[^\n]*" }}</span>
+                      <span class="up-s" {{ .String "commit.author.date" | parseTime "rfc3339" | toRelativeTime }}></span>
+                    </a>
+                    {{ end }}{{ end }}
+                    <a class="hl-more" href="https://github.com/thomloy/home-ops/pulls" target="_blank" rel="noreferrer">Ouvrir sur GitHub</a>
+                  </div>
           - size: full
             widgets:
               # Sert aussi de lanceur : les services surveillés (page Infra) sont
@@ -1752,6 +1783,9 @@ data:
       grid-template-columns: 4rem 1fr auto;
       column-gap: 1rem;
       align-items: baseline;
+    }
+    .up-row-2 {
+      grid-template-columns: 1fr auto;
     }
     .up-row:hover .up-t {
       color: var(--gilt);
