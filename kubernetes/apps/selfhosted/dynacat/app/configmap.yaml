@@ -152,24 +152,22 @@ data:
                     </div>
                     <a class="hl-more" href="/infra">Voir le détail</a>
                   </div>
-              # Les six services de « Favoris » ne sont pas répétés ici.
+              # Tous les services exposés par le cluster, sauf les six de « Favoris »
+              # (pas de doublon) et ceux sans interface (atuin, obsidian, echo, kromgo).
               # hide-arrow : sans flèche, toute la ligne devient cliquable (CSS).
               - type: bookmarks
-                title: Liens
+                title: Services
                 groups:
-                  - title: Infrastructure
+                  - title: Médias
                     hide-arrow: true
                     links:
-                      - title: home-ops
-                        url: https://github.com/thomloy/home-ops
-                        icon: di:github-light
-                      - title: Grafana
-                        url: https://grafana.${SECRET_DOMAIN}
-                        icon: di:grafana
-                      - title: Status
-                        url: https://status.${SECRET_DOMAIN}
-                        icon: di:gatus
-                  - title: Médias
+                      - title: Seerr
+                        url: https://seerr.${SECRET_DOMAIN}
+                        icon: di:seerr
+                      - title: Kavita
+                        url: https://kavita.${SECRET_DOMAIN}
+                        icon: di:kavita
+                  - title: Téléchargements
                     hide-arrow: true
                     links:
                       - title: Radarr
@@ -178,6 +176,18 @@ data:
                       - title: Sonarr
                         url: https://sonarr.${SECRET_DOMAIN}
                         icon: di:sonarr
+                      - title: Lidarr
+                        url: https://lidarr.${SECRET_DOMAIN}
+                        icon: di:lidarr
+                      - title: Readarr
+                        url: https://readarr.${SECRET_DOMAIN}
+                        icon: di:readarr
+                      - title: Prowlarr
+                        url: https://prowlarr.${SECRET_DOMAIN}
+                        icon: di:prowlarr
+                      - title: Bazarr
+                        url: https://bazarr.${SECRET_DOMAIN}
+                        icon: di:bazarr
                       - title: Sabnzbd
                         url: https://sabnzbd.${SECRET_DOMAIN}
                         icon: di:sabnzbd
@@ -190,12 +200,66 @@ data:
                       - title: Tandoor
                         url: https://tandoor.${SECRET_DOMAIN}
                         icon: di:tandoor-recipes
-                      - title: IT-Tools
-                        url: https://it-tools.${SECRET_DOMAIN}
-                        icon: di:it-tools
                       - title: Actual Budget
                         url: https://budget.${SECRET_DOMAIN}
                         icon: si:actualbudget
+                      - title: Open WebUI
+                        url: https://ai.${SECRET_DOMAIN}
+                        icon: di:open-webui
+                      - title: SparkyFitness
+                        url: https://fitness.${SECRET_DOMAIN}
+                        icon: mdi:run
+                      - title: BentoPDF
+                        url: https://pdf.${SECRET_DOMAIN}
+                        icon: di:bentopdf
+                      - title: IT-Tools
+                        url: https://it-tools.${SECRET_DOMAIN}
+                        icon: di:it-tools
+                  - title: Jeux
+                    hide-arrow: true
+                    links:
+                      - title: RomM
+                        url: https://romm.${SECRET_DOMAIN}
+                        icon: di:romm
+                      - title: Crafty
+                        url: https://crafty.${SECRET_DOMAIN}
+                        icon: di:crafty-controller
+                  - title: Infrastructure
+                    hide-arrow: true
+                    links:
+                      - title: home-ops
+                        url: https://github.com/thomloy/home-ops
+                        icon: di:github-light
+                      - title: Grafana
+                        url: https://grafana.${SECRET_DOMAIN}
+                        icon: di:grafana
+                      - title: Status
+                        url: https://status.${SECRET_DOMAIN}
+                        icon: di:gatus
+                      - title: Headlamp
+                        url: https://headlamp.${SECRET_DOMAIN}
+                        icon: di:headlamp
+                      - title: Prometheus
+                        url: https://prometheus.${SECRET_DOMAIN}
+                        icon: di:prometheus
+                      - title: Alertmanager
+                        url: https://alertmanager.${SECRET_DOMAIN}
+                        icon: di:alertmanager
+                      - title: VictoriaLogs
+                        url: https://victoria-logs.${SECRET_DOMAIN}
+                        icon: di:victorialogs
+                      - title: Ceph
+                        url: https://rook.${SECRET_DOMAIN}
+                        icon: di:ceph
+                      - title: Kopia
+                        url: https://kopia.${SECRET_DOMAIN}
+                        icon: di:kopia
+                      - title: Pi-hole
+                        url: https://pihole.${SECRET_DOMAIN}/admin
+                        icon: di:pi-hole
+                      - title: TrueNAS
+                        url: http://${NAS_IP}
+                        icon: di:truenas
           - size: full
             widgets:
               # Sert aussi de lanceur : les services surveillés de toutes les pages
