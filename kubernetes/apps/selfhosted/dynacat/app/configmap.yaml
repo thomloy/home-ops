@@ -981,17 +981,30 @@ data:
                   </div>
                   {{end}}
 
+              # Jours restants. Le nom de domaine vient du contrôle Gatus (st="dom").
+              # Un certificat est jugé sur son renouvellement, pas sur un seuil fixe :
+              # celui du domaine ne vit que quelques jours, « 6 j » y est normal.
+              # st="ok" tant que cert-manager n'a pas à le renouveler, "late" ensuite.
               - type: custom-api
-                title: Certificats TLS
+                title: Domaine et certificats
                 allow-insecure-html: true
                 cache: 30m
-                url: "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query?query=round%28%28certmanager_certificate_expiration_timestamp_seconds%20-%20time%28%29%29%20%2F%2086400%2C%201%29"
+                url: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query
+                parameters:
+                  query: |-
+                    label_replace(label_replace(floor(min(gatus_results_domain_expiration_seconds)/86400),"st","dom","",""),"name","Nom de domaine","","")
+                    or label_replace(round((certmanager_certificate_expiration_timestamp_seconds-time())/86400,0.1) and on(namespace,name)(certmanager_certificate_renewal_timestamp_seconds>time()),"st","ok","","")
+                    or label_replace(round((certmanager_certificate_expiration_timestamp_seconds-time())/86400,0.1) and on(namespace,name)(certmanager_certificate_renewal_timestamp_seconds<=time()),"st","late","","")
                 template: |
                   {{$r := .JSON.Array "data.result"}}
-                  {{if eq (len $r) 0}}<div style="font-size:.85em;opacity:.5;padding:10px 0;text-align:center">Pas de certificats</div>{{else}}
+                  {{if eq (len $r) 0}}<div style="font-size:.85em;opacity:.5;padding:10px 0;text-align:center">Pas de données</div>{{else}}
                   <div style="display:flex;flex-direction:column;gap:4px">
-                  {{range $r}}{{$n := .String "metric.name"}}{{$d := .Float "value.1"}}
-                  <div style="display:flex;justify-content:space-between;font-size:.8em"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{$n}}</span><span style="color:{{if lt $d 14.0}}#ef4444{{else if lt $d 30.0}}#f59e0b{{else}}#22c55e{{end}}">{{.String "value.1"}} j</span></div>
+                  {{range $r}}{{$n := .String "metric.name"}}{{$st := .String "metric.st"}}{{$d := .Float "value.1"}}
+                  {{$c := "#22c55e"}}
+                  {{if eq $st "dom"}}{{if lt $d 30.0}}{{$c = "#ef4444"}}{{else if lt $d 60.0}}{{$c = "#f59e0b"}}{{end}}
+                  {{else if lt $d 1.0}}{{$c = "#ef4444"}}
+                  {{else if eq $st "late"}}{{$c = "#f59e0b"}}{{end}}
+                  <div style="display:flex;justify-content:space-between;font-size:.8em;gap:8px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{$n}}</span><span style="white-space:nowrap;color:{{$c}}">{{if and (eq $st "late") (ge $d 1.0)}}renouvellement en retard · {{end}}{{.String "value.1"}} j</span></div>
                   {{end}}
                   </div>
                   {{end}}
