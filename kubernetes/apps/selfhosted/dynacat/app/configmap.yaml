@@ -167,8 +167,8 @@ data:
                     </div>
                     <a class="hl-more" href="/infra">Voir le détail</a>
                   </div>
-              # Extrait de la page Média : les épisodes des 60 prochains jours et
-              # les films des 90 prochains (rubrique masquée s'il n'y en a pas).
+              # Extrait de la page Média : les cinq prochains épisodes (60 jours) et
+              # les trois prochains films (90 jours), avec affiche et échéance.
               # Côté serveur, les clés restent ici.
               - type: custom-api
                 title: À venir
@@ -181,22 +181,23 @@ data:
                   {{ $mv := newRequest "http://radarr.downloads.svc.cluster.local:7878/api/v3/calendar" | withParameter "start" (now | formatTime "2006-01-02") | withParameter "end" (offsetNow "2160h" | formatTime "2006-01-02") | withParameter "unmonitored" "false" | withHeader "X-Api-Key" "$${RADARR_API_KEY}" | getResponse }}
                   {{ $eps := $cal.JSON.Array "@this" }}
                   {{ $films := $mv.JSON.Array "@this" }}
-                  <div class="up">
-                    <div class="up-h">Épisodes</div>
+                  <div class="nx">
                     {{ if ne $cal.Response.StatusCode 200 }}<div class="up-none">Sonarr injoignable</div>
-                    {{ else if eq (len $eps) 0 }}<div class="up-none">Rien dans les 60 jours</div>
-                    {{ else }}{{ range $i, $e := $eps }}{{ if lt $i 6 }}{{ $d := $e.String "airDateUtc" }}
-                    <a class="up-row" href="https://sonarr.${SECRET_DOMAIN}/series/{{ $e.String "series.titleSlug" }}" target="_blank" rel="noreferrer" title="{{ $e.String "title" }}">
-                      <span class="up-d">{{ if ge (len $d) 10 }}{{ slice $d 8 10 }}/{{ slice $d 5 7 }}{{ end }}</span>
-                      <span class="up-t">{{ $e.String "series.title" }}</span>
-                      <span class="up-s">{{ printf "S%02dE%02d" ($e.Int "seasonNumber") ($e.Int "episodeNumber") }}</span>
+                    {{ else if and (eq (len $eps) 0) (eq (len $films) 0) }}<div class="up-none">Rien de prévu dans les 60 jours</div>
+                    {{ else }}{{ range $i, $e := $eps }}{{ if lt $i 5 }}{{ $d := $e.String "airDateUtc" }}{{ $img := $e.String "series.images.#(coverType==\"poster\").remoteUrl" }}
+                    <a class="nx-row" href="https://sonarr.${SECRET_DOMAIN}/series/{{ $e.String "series.titleSlug" }}" target="_blank" rel="noreferrer">
+                      {{ if $img }}<img class="nx-p" src="{{ $img }}" alt="" loading="lazy">{{ else }}<span class="nx-p"></span>{{ end }}
+                      <span class="nx-b"><span class="nx-t">{{ $e.String "series.title" }}</span><span class="nx-s">{{ printf "S%02dE%02d" ($e.Int "seasonNumber") ($e.Int "episodeNumber") }} · {{ $e.String "title" }}</span></span>
+                      {{ if ge (len $d) 20 }}{{ $h := ((parseTime "rfc3339" $d).Sub now).Hours }}{{ $j := toInt (div $h 24.0) }}
+                      <span class="nx-w"><span class="nx-d">{{ slice $d 8 10 }}/{{ slice $d 5 7 }}</span><span class="nx-s">{{ if lt $h 0.0 }}diffusé{{ else if lt $j 1 }}sous 24 h{{ else }}dans {{ $j }} j{{ end }}</span></span>
+                      {{ end }}
                     </a>
-                    {{ end }}{{ end }}{{ end }}
-                    {{ if ne $mv.Response.StatusCode 200 }}<div class="up-h">Films</div><div class="up-none">Radarr injoignable</div>
-                    {{ else if gt (len $films) 0 }}<div class="up-h">Films</div>{{ range $i, $m := $films }}{{ if lt $i 4 }}{{ $d := $m.String "inCinemas" }}{{ if eq $d "" }}{{ $d = $m.String "digitalRelease" }}{{ end }}
-                    <a class="up-row" href="https://radarr.${SECRET_DOMAIN}/movie/{{ $m.String "tmdbId" }}" target="_blank" rel="noreferrer">
-                      <span class="up-d">{{ if ge (len $d) 10 }}{{ slice $d 8 10 }}/{{ slice $d 5 7 }}{{ end }}</span>
-                      <span class="up-t">{{ $m.String "title" }}</span>
+                    {{ end }}{{ end }}
+                    {{ range $i, $m := $films }}{{ if lt $i 3 }}{{ $d := $m.String "inCinemas" }}{{ if eq $d "" }}{{ $d = $m.String "digitalRelease" }}{{ end }}{{ $img := $m.String "images.#(coverType==\"poster\").remoteUrl" }}
+                    <a class="nx-row" href="https://radarr.${SECRET_DOMAIN}/movie/{{ $m.String "tmdbId" }}" target="_blank" rel="noreferrer">
+                      {{ if $img }}<img class="nx-p" src="{{ $img }}" alt="" loading="lazy">{{ else }}<span class="nx-p"></span>{{ end }}
+                      <span class="nx-b"><span class="nx-t">{{ $m.String "title" }}</span><span class="nx-s">Film</span></span>
+                      {{ if ge (len $d) 10 }}<span class="nx-w"><span class="nx-d">{{ slice $d 8 10 }}/{{ slice $d 5 7 }}</span></span>{{ end }}
                     </a>
                     {{ end }}{{ end }}{{ end }}
                     <a class="hl-more" href="/média">Tout le programme</a>
@@ -297,11 +298,68 @@ data:
                   - title: OpenStreetMap
                     shortcut: "!map"
                     url: https://www.openstreetmap.org/search?query={QUERY}
+              # État de chaque service, lu dans les mesures de Gatus (« gatus » :
+              # Gatus lui-même publie des mesures ; « truenas » : son exporteur
+              # répond). Le widget est invisible : il ne produit qu'une feuille de
+              # style qui colore la LED de chaque lien (vert = répond, rouge = en
+              # panne). Sans mesure (home-ops, sur GitHub), pas de LED. Aucune
+              # valeur n'est interpolée dans le CSS.
+              - type: custom-api
+                hide-header: true
+                frameless: true
+                css-class: led-src
+                allow-insecure-html: true
+                cache: 1m
+                url: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query
+                parameters:
+                  query: |-
+                    max by (name)(gatus_results_endpoint_success{group=""})
+                    or label_replace(clamp_max(count(gatus_results_endpoint_success),1),"name","gatus","","")
+                    or label_replace(max(up{instance="${NAS_IP}:9100"}),"name","truenas","","")
+                template: |
+                  <style>
+                  {{ range .JSON.Array "data.result" }}{{ $n := .String "metric.name" }}{{ $up := eq (.String "value.1") "1" }}
+                  {{ if eq $n "emby" }}.services li:has(a[href^="https://emby."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "navidrome" }}.services li:has(a[href^="https://navidrome."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "immich-server" }}.services li:has(a[href^="https://immich."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "nextcloud" }}.services li:has(a[href^="https://nextcloud."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "paperless" }}.services li:has(a[href^="https://paperless."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "audiobookshelf" }}.services li:has(a[href^="https://audiobookshelf."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "seerr" }}.services li:has(a[href^="https://seerr."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "kavita" }}.services li:has(a[href^="https://kavita."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "romm" }}.services li:has(a[href^="https://romm."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "crafty" }}.services li:has(a[href^="https://crafty."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "radarr" }}.services li:has(a[href^="https://radarr."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "sonarr" }}.services li:has(a[href^="https://sonarr."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "lidarr" }}.services li:has(a[href^="https://lidarr."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "readarr" }}.services li:has(a[href^="https://readarr."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "prowlarr" }}.services li:has(a[href^="https://prowlarr."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "bazarr" }}.services li:has(a[href^="https://bazarr."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "sabnzbd" }}.services li:has(a[href^="https://sabnzbd."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "qbittorrent" }}.services li:has(a[href^="https://qbittorrent."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "tandoor" }}.services li:has(a[href^="https://tandoor."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "actual-budget" }}.services li:has(a[href^="https://budget."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "open-webui" }}.services li:has(a[href^="https://ai."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "sparkyfitness" }}.services li:has(a[href^="https://fitness."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "bentopdf" }}.services li:has(a[href^="https://pdf."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "it-tools" }}.services li:has(a[href^="https://it-tools."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "grafana-httproute" }}.services li:has(a[href^="https://grafana."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "gatus" }}.services li:has(a[href^="https://status."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "Prometheus" }}.services li:has(a[href^="https://prometheus."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "Alertmanager" }}.services li:has(a[href^="https://alertmanager."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "victoria-logs-server" }}.services li:has(a[href^="https://victoria-logs."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "Headlamp" }}.services li:has(a[href^="https://headlamp."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "rook-ceph-dashboard" }}.services li:has(a[href^="https://rook."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "kopia" }}.services li:has(a[href^="https://kopia."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "pihole" }}.services li:has(a[href^="https://pihole."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ if eq $n "truenas" }}.services li:has(a[href^="http://${NAS_IP}"]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
+                  {{ end }}
+                  </style>
               # Tous les services exposés par le cluster, sauf ceux sans interface
               # (atuin, obsidian, echo, kromgo). Le premier groupe, « Favoris »,
-              # occupe une rangée entière avec de grandes icônes (CSS) ; les autres
-              # se partagent la largeur. hide-arrow : sans flèche, toute la ligne
-              # devient cliquable (CSS).
+              # occupe une rangée entière (CSS) ; les autres se rangent en colonnes
+              # équilibrées, les petits groupes l'un sous l'autre. hide-arrow :
+              # sans flèche, toute la ligne devient cliquable (CSS).
               - type: bookmarks
                 title: Services
                 css-class: services
@@ -336,6 +394,15 @@ data:
                       - title: Kavita
                         url: https://kavita.${SECRET_DOMAIN}
                         icon: di:kavita
+                  - title: Jeux
+                    hide-arrow: true
+                    links:
+                      - title: RomM
+                        url: https://romm.${SECRET_DOMAIN}
+                        icon: di:romm
+                      - title: Crafty
+                        url: https://crafty.${SECRET_DOMAIN}
+                        icon: di:crafty-controller
                   - title: Téléchargements
                     hide-arrow: true
                     links:
@@ -384,30 +451,15 @@ data:
                       - title: IT-Tools
                         url: https://it-tools.${SECRET_DOMAIN}
                         icon: di:it-tools
-                  - title: Jeux
+                  - title: Supervision
                     hide-arrow: true
                     links:
-                      - title: RomM
-                        url: https://romm.${SECRET_DOMAIN}
-                        icon: di:romm
-                      - title: Crafty
-                        url: https://crafty.${SECRET_DOMAIN}
-                        icon: di:crafty-controller
-                  - title: Infrastructure
-                    hide-arrow: true
-                    links:
-                      - title: home-ops
-                        url: https://github.com/thomloy/home-ops
-                        icon: di:github-light
                       - title: Grafana
                         url: https://grafana.${SECRET_DOMAIN}
                         icon: di:grafana
                       - title: Status
                         url: https://status.${SECRET_DOMAIN}
                         icon: di:gatus
-                      - title: Headlamp
-                        url: https://headlamp.${SECRET_DOMAIN}
-                        icon: di:headlamp
                       - title: Prometheus
                         url: https://prometheus.${SECRET_DOMAIN}
                         icon: di:prometheus
@@ -417,6 +469,15 @@ data:
                       - title: VictoriaLogs
                         url: https://victoria-logs.${SECRET_DOMAIN}
                         icon: di:victorialogs
+                  - title: Infrastructure
+                    hide-arrow: true
+                    links:
+                      - title: home-ops
+                        url: https://github.com/thomloy/home-ops
+                        icon: di:github-light
+                      - title: Headlamp
+                        url: https://headlamp.${SECRET_DOMAIN}
+                        icon: di:headlamp
                       - title: Ceph
                         url: https://rook.${SECRET_DOMAIN}
                         icon: di:ceph
@@ -1745,16 +1806,36 @@ data:
       color: var(--color-text-highlight);
     }
 
-    /* ── Services (accueil) : un groupe par colonne, autant que la largeur
-       le permet (cinq sur un écran large, deux sur mobile). ──────────── */
+    /* ── Services (accueil) : colonnes équilibrées (multicol). Un groupe ne
+       se coupe pas ; deux petits groupes partagent une colonne. Lignes
+       resserrées : la tuile ne doit pas dominer la page. ───────────── */
     .services .dynamic-columns {
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      display: block;
+      columns: 5 11rem;
+      column-gap: 1.6rem;
+      column-rule: 1px solid var(--pane-rule);
     }
-    /* Favoris : le premier groupe prend une rangée entière, en tuiles à
-       grandes icônes ; un filet le sépare des autres groupes. */
+    .services .dynamic-columns > .bookmarks-group {
+      break-inside: avoid;
+      margin: 0 0 1.2rem;
+      padding: 0;
+      border: 0;
+    }
+    .services .bookmarks-group-title {
+      margin-bottom: 0.2rem;
+    }
+    .widget.services .bookmarks-group li:has(.bookmarks-link-no-arrow) {
+      padding-block: 0;
+    }
+    .widget.services .bookmarks-group li:has(.bookmarks-link-no-arrow) .bookmarks-icon-container {
+      padding: 0.2rem 0;
+    }
+    /* Favoris : première rangée sur toute la largeur, icônes plus grandes,
+       un filet dessous. Le titre du groupe est inutile : c'est la rangée. */
     .services .dynamic-columns > .bookmarks-group:first-child {
-      grid-column: 1 / -1;
-      padding-bottom: 1rem;
+      column-span: all;
+      margin-bottom: 1.2rem;
+      padding-bottom: 0.8rem;
       border-bottom: 1px solid var(--pane-rule);
     }
     .services .bookmarks-group:first-child .bookmarks-group-title {
@@ -1762,27 +1843,52 @@ data:
     }
     .services .bookmarks-group:first-child .list {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 0.4rem;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.2rem 0.4rem;
       margin: -0.4rem -0.9rem 0;
     }
-    .services .bookmarks-group:first-child li:has(.bookmarks-link-no-arrow) {
+    .widget.services .bookmarks-group:first-child li:has(.bookmarks-link-no-arrow) {
       margin: 0;
-      padding: 0.7rem 0.9rem;
+      padding: 0.4rem 0.9rem;
       border-radius: 8px;
     }
     .services .bookmarks-group:first-child .flex {
-      gap: 1.5rem;
+      gap: 1.2rem;
     }
     .services .bookmarks-group:first-child .bookmarks-icon {
-      width: 3.4rem;
-      height: 3.4rem;
+      width: 2.8rem;
+      height: 2.8rem;
     }
     .services .bookmarks-group:first-child .bookmarks-link {
       font-size: var(--font-size-h3);
     }
     .services .bookmarks-group:first-child .bookmarks-link-no-arrow::after {
       border-radius: 8px;
+    }
+    @media (max-width: 600px) {
+      .services .bookmarks-group:first-child .list {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    /* LED d'état, juste après le nom. --led vient du widget led-src ; sans
+       mesure, pas de LED. */
+    .services .bookmarks-group .flex::after {
+      content: '';
+      flex: none;
+      width: 0.5rem;
+      height: 0.5rem;
+      margin-left: -0.2rem;
+      border-radius: 50%;
+      background: var(--led, transparent);
+      opacity: 0.65;
+    }
+    .services .bookmarks-group:first-child .flex::after {
+      width: 0.6rem;
+      height: 0.6rem;
+      margin-left: -0.4rem;
+    }
+    .widget.led-src {
+      display: none;
     }
 
     /* ── Accueil : à venir et ajouts récents (colonne de gauche) ────────── */
@@ -1827,6 +1933,50 @@ data:
     }
     .up .hl-more {
       margin-top: 0.4rem;
+    }
+    /* À venir : affiche, titre et épisode, échéance à droite. */
+    .nx {
+      display: grid;
+      row-gap: 0.8rem;
+    }
+    .nx-row {
+      display: grid;
+      grid-template-columns: 2.8rem 1fr auto;
+      column-gap: 1rem;
+      align-items: center;
+    }
+    .nx-p {
+      display: block;
+      width: 2.8rem;
+      height: 4.2rem;
+      object-fit: cover;
+      border-radius: 3px;
+      background: var(--pane-rule);
+    }
+    .nx-b,
+    .nx-w {
+      display: grid;
+      min-width: 0;
+    }
+    .nx-w {
+      text-align: right;
+    }
+    .nx-t,
+    .nx-s {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .nx-t,
+    .nx-d {
+      color: var(--color-text-highlight);
+    }
+    .nx-s {
+      font-size: 1.2rem;
+      color: var(--color-text-subdue);
+    }
+    .nx-row:hover .nx-t {
+      color: var(--gilt);
     }
     .rec {
       display: grid;
