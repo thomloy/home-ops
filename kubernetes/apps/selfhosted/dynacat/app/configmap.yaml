@@ -167,6 +167,63 @@ data:
                     </div>
                     <a class="hl-more" href="/infra">Voir le détail</a>
                   </div>
+              # Consommation des processeurs des nœuds (compteurs node_rapl_package_joules_total de
+              # node-exporter). Ce n'est pas la prise murale : ni le NAS, ni les
+              # disques, ni le réseau. Toute l'arithmétique est faite en PromQL :
+              # L = bas de l'échelle, G = étendue, S = bas + haut (pour retourner
+              # l'axe du SVG), 1 = 24 h, 7 = 7 jours. Les trous de la série valent
+              # -1 (or vector(-1)) pour que l'index du point reste son abscisse.
+              - type: custom-api
+                title: Consommation
+                cache: 5m
+                url: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query
+                parameters:
+                  query: |-
+                    label_replace(round(sum(rate(node_rapl_package_joules_total[5m])),0.1),"t","T","","")
+                    or label_replace(round(sum by (nodename)(rate(node_rapl_package_joules_total[5m]) * on(instance) group_left(nodename) node_uname_info),0.1),"t","N","","")
+                    or label_replace(round(sum(increase(node_rapl_package_joules_total[24h]))/3.6e6,0.01),"t","K1","","")
+                    or label_replace(round(sum(increase(node_rapl_package_joules_total[7d]))/3.6e6,0.1),"t","K7","","")
+                    or label_replace(round(min_over_time(sum(rate(node_rapl_package_joules_total[10m]))[24h:10m])),"t","MN1","","")
+                    or label_replace(round(max_over_time(sum(rate(node_rapl_package_joules_total[10m]))[24h:10m])),"t","MX1","","")
+                    or label_replace(round(min_over_time(sum(rate(node_rapl_package_joules_total[1h]))[7d:1h])),"t","MN7","","")
+                    or label_replace(round(max_over_time(sum(rate(node_rapl_package_joules_total[1h]))[7d:1h])),"t","MX7","","")
+                    or label_replace(floor(min_over_time(sum(rate(node_rapl_package_joules_total[10m]))[24h:10m]))-1,"t","L1","","")
+                    or label_replace(ceil(max_over_time(sum(rate(node_rapl_package_joules_total[10m]))[24h:10m]))-floor(min_over_time(sum(rate(node_rapl_package_joules_total[10m]))[24h:10m]))+2,"t","G1","","")
+                    or label_replace(ceil(max_over_time(sum(rate(node_rapl_package_joules_total[10m]))[24h:10m]))+floor(min_over_time(sum(rate(node_rapl_package_joules_total[10m]))[24h:10m])),"t","S1","","")
+                    or label_replace(floor(min_over_time(sum(rate(node_rapl_package_joules_total[1h]))[7d:1h]))-1,"t","L7","","")
+                    or label_replace(ceil(max_over_time(sum(rate(node_rapl_package_joules_total[1h]))[7d:1h]))-floor(min_over_time(sum(rate(node_rapl_package_joules_total[1h]))[7d:1h]))+2,"t","G7","","")
+                    or label_replace(ceil(max_over_time(sum(rate(node_rapl_package_joules_total[1h]))[7d:1h]))+floor(min_over_time(sum(rate(node_rapl_package_joules_total[1h]))[7d:1h])),"t","S7","","")
+                template: |
+                  {{ $t := (.JSON.Get "data.result.#[metric.t==\"T\"].value.1").Str }}
+                  {{ $k1 := (.JSON.Get "data.result.#[metric.t==\"K1\"].value.1").Str }}
+                  {{ $k7 := (.JSON.Get "data.result.#[metric.t==\"K7\"].value.1").Str }}
+                  {{ $range := "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query_range" }}
+                  {{ $end := now.UTC | formatTime "2006-01-02T15:04:05Z" }}
+                  {{ $d := newRequest $range | withParameter "query" "sum(rate(node_rapl_package_joules_total[10m])) or vector(-1)" | withParameter "start" ((offsetNow "-24h").UTC | formatTime "2006-01-02T15:04:05Z") | withParameter "end" $end | withParameter "step" "600" | getResponse }}
+                  {{ $w := newRequest $range | withParameter "query" "sum(rate(node_rapl_package_joules_total[1h])) or vector(-1)" | withParameter "start" ((offsetNow "-168h").UTC | formatTime "2006-01-02T15:04:05Z") | withParameter "end" $end | withParameter "step" "3600" | getResponse }}
+                  {{ if eq $t "" }}
+                  <p class="color-subdue">Pas de mesure pour l'instant.</p>
+                  {{ else }}
+                  <div class="pw">
+                    <div class="pw-now"><span class="pw-big">{{ $t }}</span><span class="pw-u">W</span><span class="pw-sub">processeurs des nœuds</span></div>
+                    <div class="pw-nodes">
+                      {{ range .JSON.Array "data.result.#(metric.t==\"N\")#" }}<span><i>{{ .String "metric.nodename" }}</i>{{ .String "value.1" }} W</span>{{ end }}
+                    </div>
+                    {{ if ne (.JSON.Get "data.result.#[metric.t==\"G1\"].value.1").Str "" }}
+                    <div class="pw-chart">
+                      <div class="pw-h"><span>24 h</span><span>{{ (.JSON.Get "data.result.#[metric.t==\"MN1\"].value.1").Str }} – {{ (.JSON.Get "data.result.#[metric.t==\"MX1\"].value.1").Str }} W{{ if and (ne $k1 "") (ne $k1 "0") }} · {{ $k1 }} kWh{{ end }}</span></div>
+                      <svg viewBox="0 {{ (.JSON.Get "data.result.#[metric.t==\"L1\"].value.1").Str }} 144 {{ (.JSON.Get "data.result.#[metric.t==\"G1\"].value.1").Str }}" preserveAspectRatio="none"><polyline transform="translate(0 {{ (.JSON.Get "data.result.#[metric.t==\"S1\"].value.1").Str }}) scale(1 -1)" points="{{ range $i, $p := $d.JSON.Array "data.result.0.values" }}{{ if ge ($p.Float "1") 0.0 }}{{ $i }},{{ $p.String "1" }} {{ end }}{{ end }}"/></svg>
+                    </div>
+                    {{ end }}
+                    {{ if ne (.JSON.Get "data.result.#[metric.t==\"G7\"].value.1").Str "" }}
+                    <div class="pw-chart">
+                      <div class="pw-h"><span>7 jours</span><span>{{ (.JSON.Get "data.result.#[metric.t==\"MN7\"].value.1").Str }} – {{ (.JSON.Get "data.result.#[metric.t==\"MX7\"].value.1").Str }} W{{ if and (ne $k7 "") (ne $k7 "0") }} · {{ $k7 }} kWh{{ end }}</span></div>
+                      <svg viewBox="0 {{ (.JSON.Get "data.result.#[metric.t==\"L7\"].value.1").Str }} 168 {{ (.JSON.Get "data.result.#[metric.t==\"G7\"].value.1").Str }}" preserveAspectRatio="none"><polyline transform="translate(0 {{ (.JSON.Get "data.result.#[metric.t==\"S7\"].value.1").Str }}) scale(1 -1)" points="{{ range $i, $p := $w.JSON.Array "data.result.0.values" }}{{ if ge ($p.Float "1") 0.0 }}{{ $i }},{{ $p.String "1" }} {{ end }}{{ end }}"/></svg>
+                    </div>
+                    {{ end }}
+                    <div class="pw-note">Hors NAS, disques et réseau.</div>
+                  </div>
+                  {{ end }}
               # Extrait de la page Média : les cinq prochains épisodes (60 jours) et
               # les trois prochains films (90 jours), avec affiche et échéance.
               # Côté serveur, les clés restent ici.
@@ -2085,6 +2142,66 @@ data:
     }
 
     /* ── Accueil : état du homelab ──────────────────────────────────────── */
+    /* ── Consommation (accueil) ───────────────────────────────────── */
+    .pw {
+      display: grid;
+      row-gap: 1rem;
+    }
+    .pw-now {
+      display: flex;
+      align-items: baseline;
+      gap: 0.5rem;
+    }
+    .pw-big {
+      font-size: 2.6rem;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: var(--color-text-highlight);
+    }
+    .pw-u {
+      color: var(--color-text-highlight);
+    }
+    .pw-sub {
+      margin-left: auto;
+      font-size: 1.2rem;
+      color: var(--color-text-subdue);
+    }
+    .pw-nodes {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.8rem;
+      font-size: 1.2rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .pw-nodes i {
+      margin-right: 0.5rem;
+      font-style: normal;
+      color: var(--color-text-subdue);
+    }
+    .pw-h {
+      display: flex;
+      justify-content: space-between;
+      font-size: 1.2rem;
+      color: var(--color-text-subdue);
+    }
+    .pw-chart svg {
+      display: block;
+      width: 100%;
+      height: 4rem;
+      margin-top: 0.4rem;
+      overflow: visible;
+    }
+    .pw-chart polyline {
+      fill: none;
+      stroke: var(--gilt);
+      stroke-width: 1.5;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
+    }
+    .pw-note {
+      font-size: 1.1rem;
+      color: var(--color-text-subdue);
+    }
     .hl {
       display: grid;
       row-gap: 1rem;
