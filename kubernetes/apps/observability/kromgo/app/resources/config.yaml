@@ -51,15 +51,16 @@ metrics:
     title: Memory
 
   - name: cluster_power_usage
-    # Processeurs des nœuds (compteurs RAPL de node-exporter), pas la prise
-    # murale : l'onduleur ne mesure pas sa charge.
-    query: round(sum(rate(node_rapl_package_joules_total[5m])))
+    # Charge de l'onduleur (Eaton 3S 850, 510 W) : tout ce qui est branché
+    # sur ses prises secourues. S'il n'annonce aucune charge (sortie coupée),
+    # on retombe sur les processeurs des nœuds (compteurs RAPL).
+    query: (round(max(network_ups_tools_ups_load) / 100 * 510) > 0) or round(sum(rate(node_rapl_package_joules_total[5m])))
     suffix: "W"
     colors:
-      - {color: "green", min: 0, max: 120}
-      - {color: "orange", min: 121, max: 200}
-      - {color: "red", min: 201, max: 9999}
-    title: CPU Power
+      - {color: "green", min: 0, max: 306}
+      - {color: "orange", min: 307, max: 408}
+      - {color: "red", min: 409, max: 9999}
+    title: Power
 
   - name: cluster_age_days
     query: round((time() - min(kube_node_created) ) / 86400)
