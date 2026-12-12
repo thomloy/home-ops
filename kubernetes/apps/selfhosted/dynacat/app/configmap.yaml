@@ -180,6 +180,7 @@ data:
                 parameters:
                   query: |-
                     label_replace(round(sum(rate(node_rapl_package_joules_total[5m])),0.1),"t","T","","")
+                    or label_replace(round(max(network_ups_tools_ups_load) / 100 * 510) > 0,"t","U","","")
                     or label_replace(round(sum by (nodename)(rate(node_rapl_package_joules_total[5m]) * on(instance) group_left(nodename) node_uname_info),0.1),"t","N","","")
                     or label_replace(round(sum(increase(node_rapl_package_joules_total[24h]))/3.6e6,0.01),"t","K1","","")
                     or label_replace(round(sum(increase(node_rapl_package_joules_total[7d]))/3.6e6,0.1),"t","K7","","")
@@ -205,7 +206,15 @@ data:
                   <p class="color-subdue">Pas de mesure pour l'instant.</p>
                   {{ else }}
                   <div class="pw">
+                    {{/* U = charge de l'onduleur en watts, absente tant qu'il n'annonce
+                         aucune charge : on n'affiche alors que les processeurs. */}}
+                    {{ $u := (.JSON.Get "data.result.#[metric.t==\"U\"].value.1").Str }}
+                    {{ if ne $u "" }}
+                    <div class="pw-now"><span class="pw-big">{{ $u }}</span><span class="pw-u">W</span><span class="pw-sub">total, mesuré par l'onduleur</span></div>
+                    <div class="pw-h"><span>dont processeurs des nœuds</span><span>{{ $t }} W</span></div>
+                    {{ else }}
                     <div class="pw-now"><span class="pw-big">{{ $t }}</span><span class="pw-u">W</span><span class="pw-sub">processeurs des nœuds</span></div>
+                    {{ end }}
                     <div class="pw-nodes">
                       {{ range .JSON.Array "data.result.#(metric.t==\"N\")#" }}<span><i>{{ .String "metric.nodename" }}</i>{{ .String "value.1" }} W</span>{{ end }}
                     </div>
@@ -221,7 +230,7 @@ data:
                       <svg viewBox="0 {{ (.JSON.Get "data.result.#[metric.t==\"L7\"].value.1").Str }} 168 {{ (.JSON.Get "data.result.#[metric.t==\"G7\"].value.1").Str }}" preserveAspectRatio="none"><polyline transform="translate(0 {{ (.JSON.Get "data.result.#[metric.t==\"S7\"].value.1").Str }}) scale(1 -1)" points="{{ range $i, $p := $w.JSON.Array "data.result.0.values" }}{{ if ge ($p.Float "1") 0.0 }}{{ $i }},{{ $p.String "1" }} {{ end }}{{ end }}"/></svg>
                     </div>
                     {{ end }}
-                    <div class="pw-note">Hors NAS, disques et réseau.</div>
+                    <div class="pw-note">{{ if ne $u "" }}Courbes : processeurs des nœuds.{{ else }}Hors NAS, disques et réseau : l'onduleur n'annonce aucune charge.{{ end }}</div>
                   </div>
                   {{ end }}
               # Extrait de la page Média : les cinq prochains épisodes (60 jours) et
