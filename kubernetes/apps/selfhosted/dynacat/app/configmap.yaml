@@ -2166,15 +2166,23 @@ data:
       font-size: 1.2rem;
       color: var(--color-text-subdue);
     }
+    /* Un nœud par colonne, le nom au-dessus de la valeur : sur une ligne,
+       l'unité passait à la ligne dans la colonne étroite. */
     .pw-nodes {
-      display: flex;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
       gap: 0.8rem;
       font-size: 1.2rem;
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
+    .pw-nodes span {
+      display: grid;
+      color: var(--color-text-highlight);
+    }
+    .pw-nodes span:nth-child(3n + 2) { text-align: center; }
+    .pw-nodes span:nth-child(3n) { text-align: right; }
     .pw-nodes i {
-      margin-right: 0.5rem;
       font-style: normal;
       color: var(--color-text-subdue);
     }
@@ -2191,6 +2199,9 @@ data:
       margin-top: 0.4rem;
       /* Un point hors échelle (fenêtre incomplète) est rogné. */
       overflow: hidden;
+      /* L'axe du temps est toujours la période entière : le filet du bas
+         montre la partie encore sans mesure. */
+      border-bottom: 1px solid var(--pane-rule);
     }
     .pw-chart polyline {
       fill: none;
