@@ -75,6 +75,7 @@ data:
                     or label_replace(max(truenas_nas_nut_ups_charge_charge),"t","UC","","")
                     or label_replace(round(max(truenas_nas_nut_ups_runtime_runtime)/60),"t","UR","","")
                     or label_replace(max(network_ups_tools_ups_status{flag="OB"}),"t","UB","","")
+                    or label_replace(max(network_ups_tools_ups_load),"t","UL","","")
                     or label_replace(floor(min(gatus_results_domain_expiration_seconds)/86400),"t","DX","","")
                 subrequests:
                   alerts:
@@ -153,9 +154,13 @@ data:
                     <div class="hl-tags"><span class="hl-tag crit">Disque à remplacer</span></div>
                     {{ end }}
                     <div class="hl-row">
-                      <span class="hl-dot {{ if eq $uc "" }}off{{ else if lt $ucf 50.0 }}bad{{ else if or (eq $ub "1") (lt $ucf 90.0) }}warn{{ else }}ok{{ end }}"></span>
+                      {{/* UL = charge de l'onduleur. À 0, rien n'est branché sur ses
+                           prises secourues : la charge de batterie ne protège rien,
+                           on ne l'affiche pas comme un état sain. */}}
+                      {{ $ul := (.JSON.Get "data.result.#[metric.t==\"UL\"].value.1").Str }}
+                      <span class="hl-dot {{ if or (eq $uc "") (eq $ul "0") }}off{{ else if lt $ucf 50.0 }}bad{{ else if or (eq $ub "1") (lt $ucf 90.0) }}warn{{ else }}ok{{ end }}"></span>
                       <span class="hl-k">Onduleur</span>
-                      <span class="hl-v">{{ if eq $uc "" }}pas de données{{ else }}{{ $uc }} %, {{ $ur }} min{{ end }}</span>
+                      <span class="hl-v">{{ if eq $uc "" }}pas de données{{ else if eq $ul "0" }}rien de secouru{{ else }}{{ $uc }} %, {{ $ur }} min{{ end }}</span>
                     </div>
                     {{ if eq $ub "1" }}
                     <div class="hl-tags"><span class="hl-tag crit">Sur batterie</span></div>
