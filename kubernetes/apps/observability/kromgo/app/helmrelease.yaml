@@ -75,8 +75,11 @@ spec:
           gatus.home-operations.com/endpoint: |-
             alerts:
               - type: pushover
-            # kromgo ≥ 0.10 sert une page vide en 200 à la racine (404 avant).
-            conditions: ["[STATUS] == 200"]
+            # Sonde sur le Service et sur une vraie métrique : le nom public
+            # passe par Cloudflare, qui répond à la place de kromgo, et la
+            # racine ne prouve pas que les requêtes Prometheus aboutissent.
+            url: http://kromgo.observability.svc.cluster.local/cluster_node_count
+            conditions: ["[STATUS] == 200", "[BODY].label == Nodes"]
             ui:
               hide-hostname: true
         hostnames:

@@ -75,9 +75,9 @@ spec:
           postgres:
             image:
               repository: postgres
-              # Major-upgraded 16 → 18 via offline pg_dump → wipe PGDATA →
-              # fresh initdb → pg_restore (plain container can't cross PG majors
-              # in place). Data verified (99 tables, 103 recipes) post-restore.
+              # A plain container can't cross PG majors in place. 18 → 19 was
+              # done offline: pg_dumpall → old PGDATA moved to pgdata-old →
+              # fresh initdb → restore. Data verified (100 tables, 103 recipes).
               tag: "19"
             env:
               POSTGRES_USER: tandoor
