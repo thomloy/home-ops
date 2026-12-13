@@ -36,10 +36,10 @@ spec:
     # Pin the Ceph image via the chart's documented top-level value. Do NOT put
     # a cephVersion block inside cephClusterSpec — the chart renders cephVersion
     # there too, producing a duplicate-key error. The on-disk mon/osd store is
-    # v20 (Tentacle) and cannot be downgraded, so never let the version float.
+    # v21 (Umbrella) and cannot be downgraded, so never let the version float.
     cephImage:
       repository: quay.io/ceph/ceph
-      tag: v20.2.5
+      tag: v21.2.0
     monitoring:
       enabled: true
       createPrometheusRules: true
