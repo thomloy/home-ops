@@ -9,6 +9,11 @@ spec:
     kind: OCIRepository
     name: rook-ceph-cluster
   interval: 1h
+  # A Ceph version change takes 10-15 minutes before the CephCluster reports
+  # ready. With the default 5m, Helm gave up mid-upgrade (v20 → v21) and rolled
+  # the image back while the daemons were already on the new on-disk format,
+  # which left a monitor crash-looping on the old image. Never let that happen.
+  timeout: 30m
   postRenderers:
     # The built-in CephPoolGrowthWarning rule does
     #   predict_linear(ceph_pool_percent_used[2d], ...) * on(...) group_right() ceph_pool_metadata
