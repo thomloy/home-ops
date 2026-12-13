@@ -47,7 +47,7 @@ spec:
               SONARR__SERVER__ALLOWEDHOSTS: sonarr.${SECRET_DOMAIN},sonarr.downloads.svc.cluster.local,sonarr.downloads.svc,sonarr.downloads,sonarr
               SONARR__SERVER__PORT: &port 8989
               # Track stable releases: on `develop` Sonarr nags about the v5 prerelease (see #605).
-              SONARR__UPDATE__BRANCH: main
+              SONARR__UPDATE__BRANCH: develop
             probes:
               liveness: &probes
                 enabled: true
