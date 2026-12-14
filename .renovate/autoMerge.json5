@@ -5,7 +5,9 @@
       description: "Auto-merge container minor and patch updates",
       matchDatasources: ["docker"],
       automerge: true,
-      automergeType: "branch",
+      // "pr" et non "branch" : les tests ne tournent que sur les PR, une
+      // branche seule restait donc en attente sans jamais être fusionnée.
+      automergeType: "pr",
       matchUpdateTypes: ["minor", "patch", "digest"],
       ignoreTests: false,
     },
@@ -13,7 +15,7 @@
       description: "Auto-merge OCI Charts",
       matchDatasources: ["docker"],
       automerge: true,
-      automergeType: "branch",
+      automergeType: "pr",
       matchUpdateTypes: ["minor", "patch"],
       matchPackageNames: ["/kube-prometheus-stack/"],
       ignoreTests: false,
