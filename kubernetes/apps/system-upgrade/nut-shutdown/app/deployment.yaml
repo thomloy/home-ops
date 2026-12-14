@@ -88,7 +88,7 @@ spec:
       priorityClassName: system-cluster-critical
       containers:
         - name: nut-shutdown
-          image: alpine:3.24
+          image: alpine:3.25
           command: ["/bin/sh", "/scripts/monitor.sh"]
           env:
             - name: NAS_IP
