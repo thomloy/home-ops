@@ -1780,6 +1780,12 @@ data:
     .widget-header .widget-title-wrapper {
       color: var(--gilt);
     }
+    /* Titre cliquable (title-url, ex. Hacker News) : Dynacat l'enveloppe dans
+       un <h2> dont la ligne de base ajoute 2 px à l'en-tête. En flex, le <h2>
+       prend exactement la hauteur du titre, comme les widgets sans lien. */
+    .widget-header > h2:not(.widget-title-wrapper) {
+      display: flex;
+    }
     .widget-group-header .widget-header {
       padding: 0;
       margin-bottom: 1.2rem;
