@@ -54,6 +54,12 @@ spec:
       providerSpecific:
         - name: external-dns.alpha.kubernetes.io/cloudflare-proxied
           value: "false"
+    - dnsName: "firecrawl.${SECRET_DOMAIN}"
+      recordType: A
+      targets: ["${CLUSTER_GATEWAY_INTERNAL_IP}"]
+      providerSpecific:
+        - name: external-dns.alpha.kubernetes.io/cloudflare-proxied
+          value: "false"
     - dnsName: "fitness.${SECRET_DOMAIN}"
       recordType: A
       targets: ["${CLUSTER_GATEWAY_INTERNAL_IP}"]
@@ -181,6 +187,12 @@ spec:
         - name: external-dns.alpha.kubernetes.io/cloudflare-proxied
           value: "false"
     - dnsName: "sabnzbd.${SECRET_DOMAIN}"
+      recordType: A
+      targets: ["${CLUSTER_GATEWAY_INTERNAL_IP}"]
+      providerSpecific:
+        - name: external-dns.alpha.kubernetes.io/cloudflare-proxied
+          value: "false"
+    - dnsName: "searxng.${SECRET_DOMAIN}"
       recordType: A
       targets: ["${CLUSTER_GATEWAY_INTERNAL_IP}"]
       providerSpecific:
