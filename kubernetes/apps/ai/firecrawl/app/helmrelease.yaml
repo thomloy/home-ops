@@ -1,0 +1,378 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: firecrawl
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: firecrawl
+  interval: 1h
+  values:
+    # Firecrawl auto-hébergé : l'API (qui lance aussi ses workers), un
+    # navigateur Playwright, et trois files/bases d'appoint. Redis, RabbitMQ
+    # et PostgreSQL ne gardent que l'état des tâches en cours : ils sont
+    # volontairement sans volume, comme dans le compose officiel, et la base
+    # recrée son schéma à chaque démarrage.
+    controllers:
+      firecrawl:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          app:
+            image:
+              # renovate: datasource=docker depName=ghcr.io/firecrawl/firecrawl
+              repository: ghcr.io/firecrawl/firecrawl
+              tag: 2.11.955
+            command: ["node", "dist/src/harness.js", "--start-docker"]
+            env:
+              ENV: local
+              HOST: 0.0.0.0
+              PORT: "3002"
+              WORKER_PORT: "3005"
+              EXTRACT_WORKER_PORT: "3004"
+              # Pas de comptes ni de clés : toute requête est acceptée. Ne
+              # jamais exposer cette API hors du réseau interne.
+              USE_DB_AUTHENTICATION: "false"
+              LOGGING_LEVEL: info
+              REDIS_URL: redis://firecrawl-redis:6379
+              REDIS_RATE_LIMIT_URL: redis://firecrawl-redis:6379
+              NUQ_RABBITMQ_URL: amqp://firecrawl-rabbitmq:5672
+              PLAYWRIGHT_MICROSERVICE_URL: http://firecrawl-playwright:3000/scrape
+              # Le harness construit l'URL de la base à partir de ces valeurs
+              # dès que POSTGRES_HOST n'est pas « localhost ».
+              POSTGRES_HOST: firecrawl-postgres
+              POSTGRES_PORT: "5432"
+              POSTGRES_USER: postgres
+              POSTGRES_DB: postgres
+              POSTGRES_PASSWORD: &pgpassword
+                valueFrom:
+                  secretKeyRef:
+                    name: firecrawl-secret
+                    key: POSTGRES_PASSWORD
+              # La route /search délègue à SearXNG.
+              SEARXNG_ENDPOINT: http://searxng.ai.svc.cluster.local:8080
+              # Un seul agent s'en sert : moins de workers que les défauts.
+              NUM_WORKERS_PER_QUEUE: "2"
+              MAX_CONCURRENT_JOBS: "5"
+              CRAWL_CONCURRENT_REQUESTS: "5"
+              BROWSER_POOL_SIZE: "3"
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health/liveness
+                    port: 3002
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health/readiness
+                    port: 3002
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health/liveness
+                    port: 3002
+                  failureThreshold: 60
+                  periodSeconds: 5
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 200m
+                memory: 1Gi
+              limits:
+                memory: 4Gi
+
+      playwright:
+        pod:
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          playwright:
+            image:
+              # Pas de version publiée pour cette image, seulement des
+              # empreintes de commit : celle-ci est le « latest » du 2026-12-15.
+              repository: ghcr.io/firecrawl/playwright-service
+              tag: sha-0a1171bba964
+            env:
+              PORT: "3000"
+              BLOCK_MEDIA: "true"
+              MAX_CONCURRENT_PAGES: "5"
+            probes:
+              liveness: &playwright_probe
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 3000
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *playwright_probe
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 100m
+                memory: 512Mi
+              limits:
+                memory: 2Gi
+
+      redis:
+        pod:
+          securityContext:
+            runAsUser: 999
+            runAsGroup: 999
+            runAsNonRoot: true
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          redis:
+            image:
+              # renovate: datasource=docker depName=docker.io/library/redis
+              repository: docker.io/library/redis
+              tag: 8.12.2-alpine
+            args: ["--save", "", "--appendonly", "no"]
+            probes:
+              liveness: &redis_probe
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 6379
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *redis_probe
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 20m
+                memory: 64Mi
+              limits:
+                memory: 512Mi
+
+      rabbitmq:
+        pod:
+          securityContext:
+            runAsUser: 999
+            runAsGroup: 999
+            runAsNonRoot: true
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          rabbitmq:
+            image:
+              # Même série 3.x que le compose officiel de Firecrawl.
+              # renovate: datasource=docker depName=docker.io/library/rabbitmq
+              repository: docker.io/library/rabbitmq
+              tag: 3.13.7
+            probes:
+              liveness: &rabbitmq_probe
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 5672
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *rabbitmq_probe
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 5672
+                  failureThreshold: 30
+                  periodSeconds: 5
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 50m
+                memory: 192Mi
+              limits:
+                memory: 768Mi
+
+      postgres:
+        pod:
+          securityContext:
+            runAsUser: 999
+            runAsGroup: 999
+            runAsNonRoot: true
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          postgres:
+            image:
+              # PostgreSQL 17 + pg_cron + le schéma des files de Firecrawl,
+              # chargé à l'initialisation. Pas de version publiée, seulement
+              # des empreintes de commit : « latest » du 2026-12-15.
+              repository: ghcr.io/firecrawl/nuq-postgres
+              tag: sha-0a1171bba964
+            env:
+              # pg_cron est configuré dans l'image pour la base « postgres ».
+              POSTGRES_USER: postgres
+              POSTGRES_DB: postgres
+              POSTGRES_PASSWORD: *pgpassword
+              PGDATA: /var/lib/postgresql/data/pgdata
+            probes:
+              liveness: &postgres_probe
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: ["pg_isready", "-U", "postgres", "-d", "postgres"]
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *postgres_probe
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: ["pg_isready", "-U", "postgres", "-d", "postgres"]
+                  failureThreshold: 30
+                  periodSeconds: 5
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                memory: 768Mi
+
+    service:
+      app:
+        controller: firecrawl
+        primary: true
+        ports:
+          http:
+            port: 3002
+      playwright:
+        controller: playwright
+        ports:
+          http:
+            port: 3000
+      redis:
+        controller: redis
+        ports:
+          redis:
+            port: 6379
+      rabbitmq:
+        controller: rabbitmq
+        ports:
+          amqp:
+            port: 5672
+      postgres:
+        controller: postgres
+        ports:
+          postgres:
+            port: 5432
+
+    route:
+      app:
+        annotations:
+          gatus.home-operations.com/endpoint: |-
+            alerts:
+              - type: pushover
+            conditions: ["[STATUS] < 500"]
+            ui:
+              hide-hostname: true
+        hostnames:
+          - firecrawl.${SECRET_DOMAIN}
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: 3002
+            # Une page lourde met plus longtemps à revenir qu'une requête
+            # ordinaire : Hermes attend jusqu'à 60 s.
+            timeouts:
+              request: 180s
+              backendRequest: 180s
+
+    persistence:
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          firecrawl:
+            app:
+              - path: /tmp
+          playwright:
+            playwright:
+              - path: /tmp
+      shm:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 1Gi
+        advancedMounts:
+          playwright:
+            playwright:
+              - path: /dev/shm
+      redis-data:
+        type: emptyDir
+        advancedMounts:
+          redis:
+            redis:
+              - path: /data
+      rabbitmq-data:
+        type: emptyDir
+        advancedMounts:
+          rabbitmq:
+            rabbitmq:
+              - path: /var/lib/rabbitmq
+      postgres-data:
+        type: emptyDir
+        advancedMounts:
+          postgres:
+            postgres:
+              - path: /var/lib/postgresql/data
+      postgres-run:
+        type: emptyDir
+        advancedMounts:
+          postgres:
+            postgres:
+              - path: /var/run/postgresql
