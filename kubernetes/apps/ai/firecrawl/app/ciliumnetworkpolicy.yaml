@@ -1,7 +1,7 @@
 ---
 # L'API n'a pas d'authentification et lit n'importe quelle URL qu'on lui
 # donne. Deux garde-fous : elle n'est joignable que par la passerelle
-# interne et par Hermes, et ni elle ni le navigateur ne peuvent sortir vers le reste du
+# interne, et ni elle ni le navigateur ne peuvent sortir vers le reste du
 # cluster (seulement vers l'extérieur du cluster, le DNS et leurs propres
 # briques).
 # yaml-language-server: $schema=https://k8s-schemas.bjw-s.dev/cilium.io/ciliumnetworkpolicy_v2.json
@@ -20,10 +20,6 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: network
             gateway.networking.k8s.io/gateway-name: envoy-internal
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: ai
-            app.kubernetes.io/name: hermes
-            app.kubernetes.io/instance: hermes
       toPorts:
         - ports:
             - port: "3002"
