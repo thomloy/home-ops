@@ -1,0 +1,162 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hermes
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: hermes
+  interval: 1h
+  values:
+    defaultPodOptions:
+      # L'agent a un shell dans ce pod : pas de jeton pour l'API du cluster.
+      automountServiceAccountToken: false
+    controllers:
+      hermes:
+        replicas: 1
+        # Jamais deux passerelles sur le même dossier de données.
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          app:
+            image:
+              # renovate: datasource=docker depName=docker.io/nousresearch/hermes-agent
+              repository: docker.io/nousresearch/hermes-agent
+              tag: v1.0.4@sha256:d4d5a7ccb8970eb225a094b96e310c3ab72f7ce271d79e9c54e91b5e7bf2bd7b
+            args: ["gateway", "run"]
+            env:
+              TZ: Europe/Paris
+              # Services du cluster, en direct : la CiliumNetworkPolicy ne
+              # laisse pas ce pod passer par la passerelle.
+              FIRECRAWL_API_URL: http://firecrawl-app.ai.svc.cluster.local:3002
+              SEARXNG_URL: http://searxng.ai.svc.cluster.local:8080
+            envFrom:
+              - secretRef:
+                  name: hermes-secret
+            # Sonde TCP : la Webapp n'écoute sur 9120 que si sa connexion
+            # (identifiant et mot de passe) est configurée ; sinon elle reste
+            # fermée et le pod n'est jamais prêt.
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 9120
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness: *probes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 9120
+                  periodSeconds: 10
+                  failureThreshold: 60
+            # L'image démarre en root : son init (s6-overlay) prépare le
+            # volume, puis fait tourner la passerelle et l'agent sous
+            # l'utilisateur « hermes » (10000). La doc de l'image demande de
+            # garder cet init. Root est réduit à six capacités (propriété et
+            # droits des fichiers, changement d'utilisateur, signaux) ;
+            # l'agent, lui, n'en a aucune et ne peut pas redevenir root par
+            # su ou sudo (allowPrivilegeEscalation: false).
+            securityContext:
+              runAsUser: 0
+              runAsGroup: 0
+              runAsNonRoot: false
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities:
+                drop: ["ALL"]
+                add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETUID"]
+            resources:
+              requests:
+                cpu: 100m
+                memory: 512Mi
+              limits:
+                memory: 4Gi
+    service:
+      app:
+        ports:
+          http:
+            port: 9120
+    route:
+      app:
+        annotations:
+          gatus.home-operations.com/endpoint: |-
+            alerts:
+              - type: pushover
+            conditions: ["[STATUS] < 500"]
+            ui:
+              hide-hostname: true
+        hostnames:
+          - hermes.${SECRET_DOMAIN}
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+    configMaps:
+      managed:
+        data:
+          # Réglages imposés (« managed scope » de Hermes) : ce fichier,
+          # monté en lecture seule dans /etc/hermes, l'emporte sur le
+          # config.yaml du volume. Ni l'interface ni l'agent ne peuvent
+          # changer ces clés ; toutes les autres restent réglables depuis
+          # l'interface.
+          config.yaml: |-
+            webapp:
+              enabled: true
+              # Toutes les interfaces du pod : Envoy doit pouvoir s'y
+              # connecter. Hors boucle locale, la connexion est obligatoire.
+              # Sur 0.0.0.0, Hermes ne filtre plus l'en-tête Host : c'est la
+              # CiliumNetworkPolicy qui limite qui peut joindre ce port.
+              host: 0.0.0.0
+              port: 9120
+              public_url: https://hermes.${SECRET_DOMAIN}
+            dashboard:
+              # Envoy termine le TLS et arrive depuis le réseau des pods ;
+              # la CiliumNetworkPolicy ne laisse entrer que lui et le nœud
+              # du pod.
+              trusted_proxies:
+                - 10.42.0.0/16
+            model:
+              # Le seul fournisseur joignable depuis ce pod (voir la
+              # CiliumNetworkPolicy) et le modèle par défaut des nouvelles
+              # conversations. Pour en changer, modifier ici : ces deux clés
+              # ne se règlent plus depuis l'interface.
+              provider: anthropic
+              default: claude-fable-5-2
+            web:
+              # Recherche par SearXNG, lecture de pages par Firecrawl, tous
+              # deux sur le cluster. Pas de repli vers des services publics
+              # (injoignables d'ici de toute façon).
+              search_backend: searxng
+              extract_backend: firecrawl
+              keyless_fallback: false
+              keyless_rescue: false
+            security:
+              # Masque les secrets reconnus dans ce que lit le modèle.
+              redact_secrets: true
+              # Rien n'est téléchargé ni installé à la volée (la sortie
+              # réseau du pod se limite de toute façon à l'API du modèle).
+              allow_lazy_installs: false
+    persistence:
+      data:
+        existingClaim: hermes
+        globalMounts:
+          - path: /opt/data
+      managed:
+        type: configMap
+        identifier: managed
+        globalMounts:
+          - path: /etc/hermes/config.yaml
+            subPath: config.yaml
+            readOnly: true

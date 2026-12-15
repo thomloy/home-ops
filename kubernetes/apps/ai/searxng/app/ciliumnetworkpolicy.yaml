@@ -19,6 +19,10 @@ spec:
             k8s:io.kubernetes.pod.namespace: ai
             app.kubernetes.io/name: firecrawl
             app.kubernetes.io/controller: firecrawl
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: hermes
+            app.kubernetes.io/instance: hermes
       toPorts:
         - ports:
             - port: "8080"
