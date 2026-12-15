@@ -26,9 +26,12 @@ spec:
         containers:
           app:
             image:
+              # Bridé à 2.11.864 (voir .renovate/overrides.json5) : à partir de
+              # 2.11.865 l'API auto-hébergée refuse les champs maxAge et
+              # storeInCache, que le SDK Python de Firecrawl envoie d'office.
               # renovate: datasource=docker depName=ghcr.io/firecrawl/firecrawl
               repository: ghcr.io/firecrawl/firecrawl
-              tag: 2.11.955
+              tag: 2.11.864
             command: ["node", "dist/src/harness.js", "--start-docker"]
             env:
               ENV: local
