@@ -1,0 +1,122 @@
+---
+# L'API n'a pas d'authentification et lit n'importe quelle URL qu'on lui
+# donne. Deux garde-fous : elle n'est joignable que par la passerelle
+# interne, et ni elle ni le navigateur ne peuvent sortir vers le reste du
+# cluster (seulement vers l'extérieur du cluster, le DNS et leurs propres
+# briques).
+# yaml-language-server: $schema=https://k8s-schemas.bjw-s.dev/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: firecrawl
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: firecrawl
+      app.kubernetes.io/instance: firecrawl
+      app.kubernetes.io/controller: firecrawl
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            gateway.networking.k8s.io/gateway-name: envoy-internal
+      toPorts:
+        - ports:
+            - port: "3002"
+              protocol: TCP
+  egress:
+    - toEntities:
+        - world
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: firecrawl
+            app.kubernetes.io/instance: firecrawl
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: searxng
+            app.kubernetes.io/instance: searxng
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+---
+# yaml-language-server: $schema=https://k8s-schemas.bjw-s.dev/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: firecrawl-playwright
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: firecrawl
+      app.kubernetes.io/instance: firecrawl
+      app.kubernetes.io/controller: playwright
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: firecrawl
+            app.kubernetes.io/instance: firecrawl
+            app.kubernetes.io/controller: firecrawl
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+  egress:
+    - toEntities:
+        - world
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+---
+# Les trois briques d'état : joignables par l'API seulement, aucune sortie.
+# yaml-language-server: $schema=https://k8s-schemas.bjw-s.dev/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: firecrawl-backends
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/controller
+        operator: In
+        values: [redis, rabbitmq, postgres]
+    matchLabels:
+      app.kubernetes.io/name: firecrawl
+      app.kubernetes.io/instance: firecrawl
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: firecrawl
+            app.kubernetes.io/instance: firecrawl
+            app.kubernetes.io/controller: firecrawl
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+            - port: "5672"
+              protocol: TCP
+            - port: "5432"
+              protocol: TCP
+  egress:
+    - {}
