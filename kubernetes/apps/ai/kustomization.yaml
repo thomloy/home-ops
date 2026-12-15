@@ -11,6 +11,4 @@ components:
 resources:
   - ./namespace.yaml
   - ./firecrawl/ks.yaml
-  - ./ollama/ks.yaml
-  - ./open-webui/ks.yaml
   - ./searxng/ks.yaml

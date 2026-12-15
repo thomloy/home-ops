@@ -410,7 +410,6 @@ data:
                   {{ if eq $n "qbittorrent" }}.services li:has(a[href^="https://qbittorrent."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
                   {{ if eq $n "tandoor" }}.services li:has(a[href^="https://tandoor."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
                   {{ if eq $n "actual-budget" }}.services li:has(a[href^="https://budget."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
-                  {{ if eq $n "open-webui" }}.services li:has(a[href^="https://ai."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
                   {{ if eq $n "sparkyfitness" }}.services li:has(a[href^="https://fitness."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
                   {{ if eq $n "bentopdf" }}.services li:has(a[href^="https://pdf."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
                   {{ if eq $n "it-tools" }}.services li:has(a[href^="https://it-tools."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
@@ -499,9 +498,6 @@ data:
                       - title: Actual Budget
                         url: https://budget.${SECRET_DOMAIN}
                         icon: si:actualbudget
-                      - title: Open WebUI
-                        url: https://ai.${SECRET_DOMAIN}
-                        icon: di:open-webui
                       - title: SparkyFitness
                         url: https://fitness.${SECRET_DOMAIN}
                         icon: mdi:run
