@@ -428,15 +428,15 @@ data:
                   </style>
               # Tous les services exposés par le cluster, sauf ceux sans interface
               # (atuin, obsidian, echo, kromgo). Les groupes se rangent en
-              # colonnes équilibrées (CSS), les petits sous un plus grand : l'ordre
-              # ci-dessous donne Favoris+Médias, Téléchargements, Outils+Jeux,
-              # Supervision, Infrastructure. hide-arrow :
+              # colonnes équilibrées (CSS), un groupe ne se coupe pas : dans l'ordre
+              # Médias, Téléchargements, Outils, Jeux, Supervision,
+              # Infrastructure. hide-arrow :
               # sans flèche, toute la ligne devient cliquable (CSS).
               - type: bookmarks
                 title: Services
                 css-class: services
                 groups:
-                  - title: Favoris
+                  - title: Médias
                     hide-arrow: true
                     links:
                       - title: Emby
@@ -445,21 +445,12 @@ data:
                       - title: Navidrome
                         url: https://navidrome.${SECRET_DOMAIN}
                         icon: di:navidrome
-                      - title: Immich
-                        url: https://immich.${SECRET_DOMAIN}
-                        icon: di:immich
-                      - title: Nextcloud
-                        url: https://nextcloud.${SECRET_DOMAIN}
-                        icon: si:nextcloud
-                      - title: Paperless
-                        url: https://paperless.${SECRET_DOMAIN}
-                        icon: sh:paperless-ngx-light
                       - title: Audiobookshelf
                         url: https://audiobookshelf.${SECRET_DOMAIN}
                         icon: di:audiobookshelf
-                  - title: Médias
-                    hide-arrow: true
-                    links:
+                      - title: Immich
+                        url: https://immich.${SECRET_DOMAIN}
+                        icon: di:immich
                       - title: Seerr
                         url: https://seerr.${SECRET_DOMAIN}
                         icon: di:seerr
@@ -496,6 +487,12 @@ data:
                   - title: Outils
                     hide-arrow: true
                     links:
+                      - title: Nextcloud
+                        url: https://nextcloud.${SECRET_DOMAIN}
+                        icon: si:nextcloud
+                      - title: Paperless
+                        url: https://paperless.${SECRET_DOMAIN}
+                        icon: sh:paperless-ngx-light
                       - title: Tandoor
                         url: https://tandoor.${SECRET_DOMAIN}
                         icon: di:tandoor-recipes
