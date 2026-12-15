@@ -42,5 +42,11 @@
       matchPackageNames: ["gotenberg/gotenberg"],
       allowedVersions: "<9",
     },
+    {
+      description: "Firecrawl 2.11.865+ rejects the maxAge and storeInCache scrape fields on self-hosted instances, and Firecrawl's own Python SDK (used by the Hermes agent) sends them on every scrape. Stay on 2.11.864 until upstream accepts them again or the client stops sending them.",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/firecrawl/firecrawl"],
+      allowedVersions: "<=2.11.864",
+    },
   ],
 }
