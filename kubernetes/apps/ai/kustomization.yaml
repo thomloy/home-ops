@@ -11,5 +11,4 @@ components:
 resources:
   - ./namespace.yaml
   - ./firecrawl/ks.yaml
-  - ./hermes/ks.yaml
   - ./searxng/ks.yaml

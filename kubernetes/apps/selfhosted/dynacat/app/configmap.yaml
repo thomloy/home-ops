@@ -414,7 +414,6 @@ data:
                   {{ if eq $n "bentopdf" }}.services li:has(a[href^="https://pdf."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
                   {{ if eq $n "it-tools" }}.services li:has(a[href^="https://it-tools."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
                   {{ if eq $n "searxng" }}.services li:has(a[href^="https://searxng."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
-                  {{ if eq $n "hermes" }}.services li:has(a[href^="https://hermes."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
                   {{ if eq $n "grafana-httproute" }}.services li:has(a[href^="https://grafana."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
                   {{ if eq $n "gatus" }}.services li:has(a[href^="https://status."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
                   {{ if eq $n "Prometheus" }}.services li:has(a[href^="https://prometheus."]) { --led: var(--color-{{ if $up }}positive{{ else }}negative{{ end }}); }{{ end }}
@@ -512,9 +511,6 @@ data:
                       - title: SearXNG
                         url: https://searxng.${SECRET_DOMAIN}
                         icon: di:searxng
-                      - title: Hermes
-                        url: https://hermes.${SECRET_DOMAIN}
-                        icon: sh:hermes-agent-light
                   - title: Jeux
                     hide-arrow: true
                     links:
