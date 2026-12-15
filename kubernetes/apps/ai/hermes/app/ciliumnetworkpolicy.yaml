@@ -41,8 +41,13 @@ spec:
           rules:
             dns:
               - matchPattern: "*"
+    # Deux formes du même nom : CoreDNS (autopath) déroule lui-même la liste
+    # de recherche du pod et répond sous le nom allongé qu'on lui a demandé
+    # en premier. Cilium ne retient que ce nom-là ; sans la seconde ligne,
+    # l'adresse de l'API n'est jamais autorisée.
     - toFQDNs:
         - matchName: api.anthropic.com
+        - matchName: api.anthropic.com.ai.svc.cluster.local
       toPorts:
         - ports:
             - port: "443"
