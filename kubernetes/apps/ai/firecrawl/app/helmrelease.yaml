@@ -201,7 +201,7 @@ spec:
               # Même série 3.x que le compose officiel de Firecrawl.
               # renovate: datasource=docker depName=docker.io/library/rabbitmq
               repository: docker.io/library/rabbitmq
-              tag: 3.13.7
+              tag: 4.4.2
             probes:
               liveness: &rabbitmq_probe
                 enabled: true
