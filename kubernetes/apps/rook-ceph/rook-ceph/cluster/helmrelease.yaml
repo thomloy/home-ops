@@ -44,7 +44,7 @@ spec:
     # v21 (Umbrella) and cannot be downgraded, so never let the version float.
     cephImage:
       repository: quay.io/ceph/ceph
-      tag: v21.2.0
+      tag: v21.2.1
     monitoring:
       enabled: true
       createPrometheusRules: true
