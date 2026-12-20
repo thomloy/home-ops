@@ -102,4 +102,6 @@ spec:
         requests:
           storage: 10Gi
       storageClassName: ceph-block
+  preferences:
+    homeDashboardUid: cluster-overview
   disableDefaultSecurityContext: All

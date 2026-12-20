@@ -5,3 +5,4 @@ kind: Kustomization
 resources:
   - ./prometheusrule.yaml
   - ./grafanadashboard.yaml
+  - ./grafanadashboard-overview.yaml
