@@ -106,7 +106,21 @@ spec:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
@@ -161,7 +175,21 @@ spec:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
@@ -217,7 +245,21 @@ spec:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
@@ -269,7 +311,21 @@ spec:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
@@ -324,7 +380,21 @@ spec:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
@@ -380,7 +450,21 @@ spec:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
@@ -436,7 +520,21 @@ spec:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
@@ -510,8 +608,20 @@ spec:
                       "text": "ERR"
                     }
                   }
+                },
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
                 }
-              ]
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
@@ -800,7 +910,21 @@ spec:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
@@ -862,6 +986,20 @@ spec:
               },
               "decimals": 1,
               "unit": "d",
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A",
               "links": [
                 {
                   "title": "Détail",
@@ -923,6 +1061,20 @@ spec:
                 ]
               },
               "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A",
               "links": [
                 {
                   "title": "Détail",
@@ -983,7 +1135,21 @@ spec:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
@@ -1038,7 +1204,21 @@ spec:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
@@ -1095,6 +1275,20 @@ spec:
                 ]
               },
               "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A",
               "links": [
                 {
                   "title": "Détail",
@@ -1156,7 +1350,21 @@ spec:
                   }
                 ]
               },
-              "decimals": 0
+              "decimals": 0,
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
@@ -1216,7 +1424,21 @@ spec:
                 ]
               },
               "decimals": 0,
-              "unit": "percent"
+              "unit": "percent",
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "N/A",
+                      "color": "#6e7079",
+                      "index": 9
+                    }
+                  }
+                }
+              ],
+              "noValue": "N/A"
             },
             "overrides": []
           },
