@@ -57,10 +57,14 @@ spec:
 
         # Gatus n'écrit la métrique que si la requête RDAP/WHOIS aboutit ; en
         # cas d'échec elle disparaît ou reste figée sur sa dernière valeur.
+        # Le max by() retire les labels du pod avant de compter les changements :
+        # sinon un pod Gatus qui n'a vécu que quelques minutes (redémarrage de
+        # nœud) laisse une série figée dans la fenêtre d'un jour, et l'alerte
+        # sonne à tort 6h plus tard (vu le 2026-12-20 pendant une mise à jour Talos).
         - alert: DomainExpirationCheckBroken
           expr: |-
             absent(gatus_results_domain_expiration_seconds{group="domain"})
-            or changes(gatus_results_domain_expiration_seconds{group="domain"}[1d]) == 0
+            or changes((max by (group, name) (gatus_results_domain_expiration_seconds{group="domain"}))[1d:5m]) == 0
           for: 6h
           annotations:
             summary: >-
