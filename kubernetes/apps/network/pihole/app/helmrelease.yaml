@@ -105,6 +105,7 @@ spec:
             alerts:
               - type: pushover
             conditions: ["[STATUS] < 400"]
+            url: https://pihole.${SECRET_DOMAIN}/admin/
             ui:
               hide-hostname: true
         hostnames:
