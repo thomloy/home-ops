@@ -30,7 +30,7 @@ spec:
           containers:
             - name: job-cleaner
               # renovate: datasource=docker depName=docker.io/alpine/k8s
-              image: docker.io/alpine/k8s:1.37.4
+              image: docker.io/alpine/k8s:1.38.0
               command:
                 - /bin/sh
                 - -c
