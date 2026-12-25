@@ -24,7 +24,7 @@ spec:
           app:
             image:
               repository: ghcr.io/recyclarr/recyclarr
-              tag: 9.1.0@sha256:65ddc1e37d3c85c19ac2fc0aacffe02595c805264014754060c418c1bf431691
+              tag: 9.2.0@sha256:943f593c32a28ef808a29e376adee475ec3fd17bfa85289285e3c5c18a4a1d9b
             # Depuis la v9, l'image lance un serveur par défaut. Ici on garde
             # une synchronisation ponctuelle : la commande est donnée en entier,
             # et l'adresse du serveur est vidée pour que la CLI démarre le sien,
