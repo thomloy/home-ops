@@ -600,6 +600,249 @@ data:
                     limit: 3
           - size: small
             widgets:
+              # Quota de l'abonnement Claude : la jauge de la semaine (remise à zéro
+              # le samedi à 21:00 UTC) et celle de la fenêtre de 5 h. Le but est de
+              # finir chaque semaine à 100 % sans buter sur la limite de 5 h. Le PC
+              # pousse ses relevés vers Prometheus et tout ce qui dépend de l'heure
+              # est calculé par les règles d'enregistrement claude:* : la tuile
+              # reste donc juste PC éteint. Une seule requête ramène ces séries,
+              # lues ici par leur nom. Pourcentages, barres et phrase de conseil
+              # sont rendus côté serveur ; le navigateur ne fait que traduire les
+              # échéances en heure locale (le pod vit en UTC).
+              # Un chiffre n'est présenté comme une mesure que s'il en est une : si
+              # le dernier relevé a plus d'une heure, ou si la semaine n'a pas été
+              # mesurée depuis son reset (les règles supposent alors 0 % et le
+              # signalent), la tuile se grise et le dit sous le chiffre.
+              - type: custom-api
+                title: Claude
+                cache: 1m
+                update-interval: 1m
+                template: |
+                  {{/* Durée en clair à partir de secondes, arrondie à la minute :
+                       « 2 j 4 h », « 4 h 35 », « 12 min ». */}}
+                  {{ define "cl-dur" }}{{ $m := toInt (div (add . 30.0) 60.0) }}{{ if lt $m 1 }}moins d'une minute{{ else if lt $m 60 }}{{ $m }}&nbsp;min{{ else if lt $m 1440 }}{{ div $m 60 }}&nbsp;h&nbsp;{{ printf "%02d" (mod $m 60) }}{{ else }}{{ div $m 1440 }}&nbsp;j&nbsp;{{ div (mod $m 1440) 60 }}&nbsp;h{{ end }}{{ end }}
+                  {{/* Nombre à une décimale, à la française (3.94 donne « 3,9 », 4.02
+                       « 4 »), puis le même suivi de son unité : des fenêtres de 5 h. */}}
+                  {{ define "cl-n" }}{{ printf "%.1f" . | replaceAll "." "," | trimSuffix ",0" }}{{ end }}
+                  {{ define "cl-fen" }}{{ template "cl-n" . }} {{ if lt . 1.95 }}fenêtre pleine{{ else }}fenêtres pleines{{ end }}{{ end }}
+                  {{/* La requête part du gabarit et non de la clé url du widget : là,
+                       une panne de Prometheus donnerait le bloc ERROR de Dynacat (en
+                       anglais, avec l'adresse interne) ou figerait le dernier rendu.
+                       Ici, un échec laisse seulement un code HTTP à 0. */}}
+                  {{ $r := newRequest "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query" | withParameter "query" "{__name__=~\"claude:.+\"}" | getResponse }}
+                  {{ $p := "data.result.#[metric.__name__==\"claude:" }}{{ $s := "\"].value.1" }}
+                  {{ if eq $r.Response.StatusCode 0 }}
+                  <p class="color-negative">Prometheus injoignable.</p>
+                  {{ else if or (ne $r.Response.StatusCode 200) (ne ($r.JSON.String "status") "success") }}
+                  <p class="color-negative">Prometheus a renvoyé une erreur.</p>
+                  {{ else if eq ($r.JSON.String (concat $p "week_used_percent" $s)) "" }}
+                  <p class="color-subdue">Pas de mesure pour l'instant.</p>
+                  {{ else }}
+                  {{/* « Maintenant » est l'instant d'évaluation renvoyé par Prometheus :
+                       un flottant, comme les échéances. now.Unix (int64) donnerait NaN
+                       dans les calculs et parseTime échoue sur une valeur décimale. */}}
+                  {{ $now := $r.JSON.Float "data.result.0.value.0" }}
+                  {{ $w := $r.JSON.Float (concat $p "week_used_percent" $s) }}
+                  {{ $we := $r.JSON.Float (concat $p "week_elapsed_percent" $s) }}
+                  {{ $wr := $r.JSON.Float (concat $p "week_resets_at_seconds" $s) }}
+                  {{/* Sans la série « atteignable », on ne prétend pas que tout est perdu. */}}
+                  {{ $reach := 100.0 }}
+                  {{ if ne ($r.JSON.String (concat $p "week_reachable_percent" $s)) "" }}{{ $reach = $r.JSON.Float (concat $p "week_reachable_percent" $s) }}{{ end }}
+                  {{ $need := $r.JSON.Float (concat $p "week_windows_needed" $s) }}
+                  {{ $perday := $r.JSON.Float (concat $p "week_windows_needed_per_day" $s) }}
+                  {{ $ha := eq ($r.JSON.String (concat $p "fivehour_active" $s)) "1" }}
+                  {{ $h := $r.JSON.Float (concat $p "fivehour_used_percent" $s) }}
+                  {{ $hr := $r.JSON.Float (concat $p "fivehour_resets_at_seconds" $s) }}
+                  {{ $hx := $r.JSON.Float (concat $p "fivehour_exhausts_at_seconds" $s) }}
+                  {{ $ra := $r.JSON.Float (concat $p "reading_at_seconds" $s) }}
+                  {{ $alive := eq ($r.JSON.String (concat $p "collector_alive" $s)) "1" }}
+                  {{ $fb := $r.JSON.Float (concat $p "fable_week_used_percent" $s) }}
+                  {{/* Les drapeaux n'existent que levés (valeur 1). */}}
+                  {{ $fx := eq ($r.JSON.String (concat $p "flag_fivehour_exhausting" $s)) "1" }}
+                  {{ $fe := eq ($r.JSON.String (concat $p "flag_week_expiring" $s)) "1" }}
+                  {{ $fl := eq ($r.JSON.String (concat $p "flag_week_behind" $s)) "1" }}
+                  {{ $fa := eq ($r.JSON.String (concat $p "flag_week_ahead" $s)) "1" }}
+                  {{/* Bornes : 0-100 pour les pourcentages (l'estimation de la fenêtre
+                       de 5 h peut dépasser 100), 0-99 pour les nombres de fenêtres.
+                       « ne $x $x » repère NaN, que gt et ge laisseraient passer. */}}
+                  {{ if or (ne $w $w) (lt $w 0.0) }}{{ $w = 0.0 }}{{ else if gt $w 100.0 }}{{ $w = 100.0 }}{{ end }}
+                  {{ if or (ne $we $we) (lt $we 0.0) }}{{ $we = 0.0 }}{{ else if gt $we 100.0 }}{{ $we = 100.0 }}{{ end }}
+                  {{ if or (ne $reach $reach) (lt $reach 0.0) }}{{ $reach = 0.0 }}{{ else if gt $reach 100.0 }}{{ $reach = 100.0 }}{{ end }}
+                  {{ if or (ne $h $h) (lt $h 0.0) }}{{ $h = 0.0 }}{{ else if gt $h 100.0 }}{{ $h = 100.0 }}{{ end }}
+                  {{ if or (ne $need $need) (lt $need 0.0) }}{{ $need = 0.0 }}{{ else if gt $need 99.0 }}{{ $need = 99.0 }}{{ end }}
+                  {{ if or (ne $perday $perday) (lt $perday 0.0) }}{{ $perday = 0.0 }}{{ else if gt $perday 99.0 }}{{ $perday = 99.0 }}{{ end }}
+                  {{/* La limite Fable est facultative : la ligne ne s'affiche que pour
+                       un nombre fini (x + 1 = x trahit un infini), borné comme les autres. */}}
+                  {{ $fbok := and (ne ($r.JSON.String (concat $p "fable_week_used_percent" $s)) "") (eq $fb $fb) (ne $fb (add $fb 1.0)) }}
+                  {{ if lt $fb 0.0 }}{{ $fb = 0.0 }}{{ else if gt $fb 100.0 }}{{ $fb = 100.0 }}{{ end }}
+                  {{/* Un seul arrondi par pourcentage, à l'entier le plus proche : il
+                       sert à l'affichage comme aux décisions, pour que la phrase ne
+                       contredise jamais le chiffre (99,6 s'affiche 100 et vaut 100). */}}
+                  {{ $wd := toInt (add $w 0.5) }}
+                  {{ $hd := toInt (add $h 0.5) }}
+                  {{/* « Au mieux » arrondi vers le bas : on ne promet pas un point de trop,
+                       sans jamais passer sous le chiffre affiché, et la part perdue
+                       reste son complément exact. */}}
+                  {{ $best := toInt $reach }}{{ if lt $best $wd }}{{ $best = $wd }}{{ end }}
+                  {{ $lost := sub 100 $best }}
+                  {{/* Une échéance n'est retenue que si elle est plausible : à venir, à
+                       7 jours au plus pour la semaine et 5 heures au plus pour la
+                       fenêtre (5 min de marge). Une valeur absente, passée ou
+                       absurde (des millisecondes, par exemple) vaut « inconnue »,
+                       tout comme une date de relevé à venir ou d'un autre âge. */}}
+                  {{ $wrok := and (lt $now $wr) (le $wr (add $now 605100.0)) }}
+                  {{ $hrok := and (lt $now $hr) (le $hr (add $now 18300.0)) }}
+                  {{/* Fraîcheur du relevé. « Non mesurée » : la semaine n'a pas été
+                       mesurée depuis son reset, donc son pourcentage n'est que le
+                       0 % supposé par les règles, et rien de ce qui en découle
+                       (retard, part qui expirera) n'est affirmé. Les règles le
+                       disent par claude:week_reading_current (0 : non mesurée,
+                       1 : mesurée), car la date du relevé ne suffit pas : un relevé
+                       récent peut n'avoir porté que la fenêtre de 5 h. Série
+                       absente, ou valeur autre que 0 ou 1 : c'est cette date qui
+                       tranche, selon qu'elle précède ou non le début de la semaine.
+                       « Ancien » : relevé de plus d'une heure, ou de date inconnue. */}}
+                  {{ $known := and (lt 1000000000.0 $ra) (le $ra (add $now 300.0)) }}
+                  {{ $age := sub $now $ra }}
+                  {{ $before := and $known $wrok (lt $ra (sub $wr 604800.0)) }}
+                  {{ $cur := $r.JSON.String (concat $p "week_reading_current" $s) }}
+                  {{ $unmeasured := or (eq $cur "0") (and (ne $cur "1") $before) }}
+                  {{ $old := and (not $unmeasured) (or (not $known) (gt $age 3600.0)) }}
+                  {{/* Ce qui se grise : la semaine dans ces deux cas ; la fenêtre de 5 h
+                       seulement si le collecteur s'est tu depuis plus d'une heure,
+                       car tant qu'il vit c'est son estimation du moment qui s'affiche. */}}
+                  {{ $wdim := or $unmeasured $old }}
+                  {{ $hdim := and (not $alive) (or (not $known) (gt $age 3600.0)) }}
+                  {{/* Heures locales : chaque [data-at] porte une échéance en secondes
+                       epoch et, côté serveur, un délai lisible sans JavaScript. Le
+                       script le remplace par l'heure du navigateur (data-f="j" ajoute
+                       le jour, data-p un mot avant) et met le délai en infobulle.
+                       Dynacat rafraîchit la tuile de deux façons, qui toutes deux
+                       remettent le texte du serveur : en remplaçant son contenu
+                       (ce qui relance l'animation, donc le script) ou en le
+                       retouchant sur place (SSE, qui ne relance rien). Un
+                       observateur de mutations posé sur la tuile entière rétablit
+                       donc l'heure avant l'affichage suivant ; le script relancé
+                       arrête d'abord l'instance précédente, et le minuteur
+                       s'arrête de lui-même quand la tuile quitte la page ou
+                       n'a plus rien à afficher. */}}
+                  <div class="cl gls-trigger" onanimationstart="(function(el){
+                  var host=el.closest('.widget')||el.parentNode,iv,ob;
+                  function dur(s){
+                    var m=Math.round(s/60);
+                    if(m<1)return'moins d\'une minute';
+                    if(m<60)return m+'\u00a0min';
+                    if(m<1440)return Math.floor(m/60)+'\u00a0h\u00a0'+(m%60<10?'0':'')+m%60;
+                    return Math.floor(m/1440)+'\u00a0j\u00a0'+Math.floor(m%1440/60)+'\u00a0h';
+                  }
+                  function stop(){clearInterval(iv);if(ob)ob.disconnect();}
+                  function tick(){
+                    if(!host.isConnected||!host.querySelector('.cl')){stop();return;}
+                    var a=host.querySelectorAll('[data-at]'),i,n,t,d,s,c;
+                    for(i=0;i<a.length;i++){
+                      n=a[i];
+                      t=Number(n.getAttribute('data-at'))*1000;
+                      if(!(t>0))continue;
+                      d=new Date(t);
+                      s=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+                      if(n.getAttribute('data-f')==='j')s=d.toLocaleDateString('fr-FR',{weekday:'short'})+'\u00a0'+s;
+                      s=(n.getAttribute('data-p')||'')+s;
+                      if(n.textContent!==s)n.textContent=s;
+                      c=t>Date.now()?'dans\u00a0'+dur((t-Date.now())/1000):'maintenant';
+                      if(n.title!==c)n.title=c;
+                    }
+                  }
+                  if(host.clStop)host.clStop();
+                  host.clStop=stop;
+                  tick();
+                  iv=setInterval(tick,15000);
+                  if(window.MutationObserver){
+                    ob=new MutationObserver(tick);
+                    ob.observe(host,{childList:true,subtree:true,characterData:true});
+                  }
+                  })(this)">
+                    <div class="pw-now{{ if $wdim }} cl-dim{{ end }}">
+                      <span class="pw-big">{{ $wd }}</span><span class="pw-u">%</span>
+                      <span class="pw-sub">semaine{{ if $wrok }} · reset <span data-at="{{ printf "%.0f" $wr }}" data-f="j">dans {{ template "cl-dur" (sub $wr $now) }}</span>{{ end }}</span>
+                    </div>
+                    {{/* Sous le chiffre, ce qui empêche de le lire comme une mesure du moment. */}}
+                    {{ if $unmeasured }}<div class="cl-old">Aucune mesure depuis le reset</div>
+                    {{ else if $old }}<div class="cl-old">{{ if $known }}Dernière mesure il y a {{ template "cl-dur" $age }}{{ else }}Date de mesure inconnue{{ end }}</div>{{ end }}
+                    {{/* Barre de la semaine : la part utilisée, en transparence ce qui
+                         reste atteignable quand tout ne l'est plus, et le repère du
+                         rythme idéal (part de la semaine déjà écoulée). Semaine non
+                         mesurée : ce qui reste atteignable est calculé depuis le 0 %
+                         supposé, donc ni « au mieux » ni « 100 % atteignables ». */}}
+                    <div class="hl-bar cl-bar{{ if $wdim }} cl-dim{{ end }}" title="{{ if $unmeasured }}Quota de la semaine pas encore mesuré{{ else }}{{ $wd }} % du quota de la semaine utilisés{{ end }}, {{ printf "%.0f" $we }} % de la semaine écoulés">
+                      {{ if and (lt $best 100) (not $unmeasured) }}<i class="cl-reach" style="width:{{ printf "%.1f" $reach }}%"></i>{{ end }}
+                      <i style="width:{{ printf "%.1f" $w }}%"></i>
+                      <b class="cl-pace" style="left:{{ printf "%.1f" $we }}%"></b>
+                    </div>
+                    <div class="pw-h{{ if $wdim }} cl-dim{{ end }}">
+                      <span>rythme idéal {{ printf "%.0f" $we }}&nbsp;%</span>
+                      {{ if $unmeasured }}{{ else if ge $best 100 }}<span>100&nbsp;% atteignables</span>{{ else }}<span class="cl-v" title="Le maximum encore atteignable d'ici le reset">au mieux {{ $best }}&nbsp;%</span>{{ end }}
+                    </div>
+                    <div class="pw-h{{ if $hdim }} cl-dim{{ end }}">
+                      <span>5&nbsp;heures</span>
+                      {{ if $ha }}<span><span class="cl-v">{{ $hd }}&nbsp;%</span>{{ if $hrok }} · reset <span data-at="{{ printf "%.0f" $hr }}">dans {{ template "cl-dur" (sub $hr $now) }}</span>{{ end }}</span>
+                      {{ else }}<span>Pas de fenêtre en cours</span>{{ end }}
+                    </div>
+                    {{ if $ha }}
+                    <div class="hl-bar cl-bar{{ if $hdim }} cl-dim{{ end }}" title="{{ $hd }} % de la fenêtre de 5 h utilisés"><i class="{{ if ge $hd 100 }}bad{{ else if ge $hd 90 }}warn{{ end }}" style="width:{{ printf "%.1f" $h }}%"></i></div>
+                    {{ end }}
+                    {{ if $fbok }}
+                    <div class="pw-h"><span>Limite hebdo Fable</span><span class="cl-v">{{ toInt (add $fb 0.5) }}&nbsp;%</span></div>
+                    {{ end }}
+                    {{/* Une seule phrase : le premier drapeau levé, dans l'ordre de
+                         priorité des règles (fenêtre de 5 h bientôt épuisée, quota
+                         qui expirera, retard, avance), sinon l'état du rythme.
+                         Pas de phrase tant que le prochain reset est inconnu.
+                         Semaine non mesurée : seule la fenêtre de 5 h, qui ne dépend
+                         pas du relevé de la semaine, garde son conseil. À 100 %
+                         affichés, l'objectif est atteint et plus rien d'autre
+                         n'est à dire de la semaine. Le filet vert est réservé à
+                         ce qui repose sur un relevé récent.
+                         Semaine non mesurée alors qu'un relevé est arrivé depuis le
+                         reset (il n'a porté que la fenêtre de 5 h) : on attend le
+                         suivant, au lieu d'inviter à envoyer un message. Un besoin
+                         « par jour » n'est donné que s'il reste au moins 24 h. */}}
+                    {{ $ok := "" }}{{ if not $old }}{{ $ok = " ok" }}{{ end }}
+                    {{ $day := ge (sub $wr $now) 86400.0 }}
+                    {{ if not $wrok }}
+                    {{ else if and $fx $ha $hrok (lt $now $hx) (lt $hx $hr) }}
+                    <div class="cl-advice warn">À ce rythme, la fenêtre de 5&nbsp;h sera épuisée <span data-at="{{ printf "%.0f" $hx }}" data-p="vers&nbsp;">dans {{ template "cl-dur" (sub $hx $now) }}</span>, soit <b>{{ template "cl-dur" (sub $hr $hx) }}</b> avant son reset.</div>
+                    {{ else if $unmeasured }}
+                    <div class="cl-advice"><b>Nouvelle semaine</b>, pas encore mesurée&nbsp;: le {{ $wd }}&nbsp;% est supposé. {{ if and $known (not $before) }}En attente du prochain relevé hebdomadaire.{{ else }}Un message dans Claude Code suffit à l'actualiser.{{ end }}</div>
+                    {{ else if ge $wd 100 }}
+                    <div class="cl-advice{{ $ok }}"><b>Objectif atteint</b>&nbsp;: quota de la semaine utilisé à 100&nbsp;%. Reprise <span data-at="{{ printf "%.0f" $wr }}" data-f="j">dans {{ template "cl-dur" (sub $wr $now) }}</span>.</div>
+                    {{ else if and $fe (lt $best 100) }}
+                    <div class="cl-advice bad"><b>{{ $lost }}&nbsp;%</b> {{ if lt $lost 2 }}expirera{{ else }}expireront{{ end }} quoi qu'il arrive&nbsp;: au mieux {{ $best }}&nbsp;% d'ici le reset.
+                      {{ if not $ha }}Lance une fenêtre pleine maintenant.
+                      {{ else if lt $hd 100 }}Épuise la fenêtre en cours{{ if and $hrok (lt $hr $wr) }}, puis relance <span data-at="{{ printf "%.0f" $hr }}" data-p="à&nbsp;">dans {{ template "cl-dur" (sub $hr $now) }}</span>{{ end }}.
+                      {{ else if and $hrok (lt $hr $wr) }}Relance dès le reset de la fenêtre de 5&nbsp;h, <span data-at="{{ printf "%.0f" $hr }}" data-p="à&nbsp;">dans {{ template "cl-dur" (sub $hr $now) }}</span>.{{ end }}</div>
+                    {{ else if $fl }}
+                    <div class="cl-advice warn"><b>En retard</b>&nbsp;: encore {{ template "cl-fen" $need }} d'ici <span data-at="{{ printf "%.0f" $wr }}" data-f="j">{{ template "cl-dur" (sub $wr $now) }}</span>{{ if $day }}, soit {{ template "cl-n" $perday }} par jour{{ end }}.</div>
+                    {{ else if $fa }}
+                    <div class="cl-advice warn"><b>En avance</b>&nbsp;: à ce rythme, quota de la semaine épuisé {{ if lt $we $w }}<b>{{ template "cl-dur" (mul 604800.0 (sub 1.0 (div $we $w))) }}</b> {{ end }}avant le reset. Lève le pied.</div>
+                    {{ else if lt $we 10.0 }}
+                    <div class="cl-advice"><b>Début de semaine</b>&nbsp;: {{ template "cl-fen" $need }} à prévoir d'ici <span data-at="{{ printf "%.0f" $wr }}" data-f="j">{{ template "cl-dur" (sub $wr $now) }}</span>{{ if $day }} (≈&nbsp;{{ template "cl-n" $perday }} par jour){{ end }}.</div>
+                    {{ else if lt 15.0 (sub $we $w) }}
+                    <div class="cl-advice"><b>Sous le rythme idéal</b>, encore rattrapable&nbsp;: {{ template "cl-fen" $need }} d'ici <span data-at="{{ printf "%.0f" $wr }}" data-f="j">{{ template "cl-dur" (sub $wr $now) }}</span>{{ if $day }} (≈&nbsp;{{ template "cl-n" $perday }} par jour){{ end }}.</div>
+                    {{ else }}
+                    <div class="cl-advice{{ $ok }}"><b>Dans le rythme</b>&nbsp;: encore {{ template "cl-fen" $need }} d'ici <span data-at="{{ printf "%.0f" $wr }}" data-f="j">{{ template "cl-dur" (sub $wr $now) }}</span>{{ if $day }} (≈&nbsp;{{ template "cl-n" $perday }} par jour){{ end }}.</div>
+                    {{ end }}
+                    {{/* Pied : l'âge d'un relevé récent ; s'il est ancien, il est déjà dit
+                         sous le chiffre et il ne reste ici que la raison probable.
+                         Semaine non mesurée : la date du relevé n'est donnée que si
+                         elle précède le début de la semaine ; plus récente, elle ne
+                         dit pas de quand date la dernière mesure de la semaine. */}}
+                    {{ $fresh := and (not $unmeasured) (not $old) }}
+                    {{ $last := and $unmeasured $before }}
+                    {{ if or $fresh $last (not $alive) }}
+                    <div class="pw-note cl-note">{{ if $last }}<span>Dernière mesure il y a {{ template "cl-dur" $age }}</span>{{ else if $fresh }}<span>Mesuré il y a {{ template "cl-dur" $age }}</span>{{ end }}{{ if not $alive }}<span>PC éteint ou hors ligne</span>{{ end }}</div>
+                    {{ end }}
+                  </div>
+                  {{ end }}
               # Rendu côté navigateur (astuce gls-trigger) : maintenant, les 12 h
               # qui viennent par pas de 2 h, puis 5 jours avec l'amplitude min/max.
               - type: custom-api
@@ -2408,4 +2651,82 @@ data:
       bottom: 0;
       border-radius: 2px;
       background: linear-gradient(90deg, var(--rain), var(--gilt));
+    }
+
+    /* ── Accueil : quota Claude ─────────────────────────────────────────── */
+    /* Le grand chiffre et les sous-titres sont ceux de « Consommation »
+       (pw-*), la barre fine celle de « Homelab » (hl-bar). Ne sont propres à
+       la tuile que le repère du rythme idéal, la part encore atteignable et
+       la phrase de conseil. */
+    .cl {
+      display: grid;
+      row-gap: 1rem;
+    }
+    .cl [data-at] {
+      white-space: nowrap;
+    }
+    .cl-v {
+      color: var(--color-text-highlight);
+    }
+    .cl-bar {
+      position: relative;
+    }
+    /* À 0 %, la barre reste vide (hl-bar garde un moignon de 4 px). */
+    .cl-bar i {
+      min-width: 0;
+    }
+    .cl-bar i.warn { background: var(--amber); }
+    .cl-bar i.bad { background: var(--color-negative); }
+    .cl-bar .cl-reach {
+      position: absolute;
+      inset: 0 auto 0 0;
+      opacity: 0.3;
+    }
+    /* Repère du rythme idéal : un trait qui dépasse de la barre, centré sur
+       la part de la semaine déjà écoulée. */
+    .cl-pace {
+      position: absolute;
+      top: -3px;
+      bottom: -3px;
+      width: 2px;
+      margin-left: -1px;
+      border-radius: 1px;
+      background: var(--color-text-highlight);
+    }
+    .cl-advice {
+      padding-left: 1rem;
+      border-left: 2px solid var(--pane-edge);
+      font-size: 1.2rem;
+      line-height: 1.5;
+    }
+    .cl-advice.ok { border-color: var(--color-positive); }
+    .cl-advice.warn { border-color: var(--amber); }
+    .cl-advice.bad { border-color: var(--color-negative); }
+    .cl-advice b {
+      font-weight: 400;
+      color: var(--color-text-highlight);
+    }
+    /* Relevé ancien, ou absent depuis le reset : les chiffres et les barres
+       qui en dépendent passent en gris (le repère du rythme, qui ne dépend
+       que de l'heure, reste net) et la raison s'affiche sous le chiffre. */
+    .cl-dim .pw-big,
+    .cl-dim .pw-u,
+    .cl-dim .cl-v {
+      color: var(--color-text-subdue);
+    }
+    .cl-dim.cl-bar i {
+      background: var(--color-text-subdue);
+    }
+    .cl-old {
+      margin-top: -0.4rem;
+      font-size: 1.2rem;
+      color: var(--amber);
+    }
+    /* L'âge de la mesure et, PC éteint, la raison : côte à côte si la place
+       le permet, sinon l'une sous l'autre sans couper la seconde. */
+    .cl-note {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      column-gap: 1rem;
     }
