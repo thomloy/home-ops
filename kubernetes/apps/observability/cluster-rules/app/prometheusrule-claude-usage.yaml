@@ -1,0 +1,524 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas-ebx.pages.dev/monitoring.coreos.com/prometheusrule_v1.json
+#
+# Claude subscription quota: everything time-dependent is computed here, so the
+# homepage tile and the alerts stay right while the PC that feeds them is off.
+#
+# Input: gauges pushed once a minute by the PC to the graphite-exporter
+# (claude.usage.* in Graphite, claude_usage_* here). They expire 300 s after a
+# push and carry the exporter's pod/instance labels, which change whenever that
+# pod is replaced.
+#
+# Output: label-less series named claude:*, read by the Dynacat tile and by the
+# two alerts at the end of the group. Unit: percent of a window, or "points"
+# (1 point = 1 % of a 5-hour window); every time is an epoch in seconds.
+#
+# One group, because order matters: the rules of a group run one after the
+# other, and a rule sees what the rules above it recorded in the same pass.
+#   claude_carried:*  the inputs, carried: last value seen in the past 8 days
+#   claude:*          the published series
+#   claude_calc:*     two intermediate values of the "reachable" computation
+#   claude:flag_*     published too; present (value 1) only while true
+#   and, last, the two alerts
+#
+# Every series of this group is label-less, so plain binary operators match
+# one-to-one and `x or vector(d)` yields the default d when x is absent.
+# Nothing here exists until a weekly reading has been pushed: every published
+# series is gated on claude:week_resets_at_seconds, and all of it disappears
+# again 8 days after the last push.
+#
+# Tests: ../tests/run.sh (promtool unit tests, not applied to the cluster).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: claude-usage-rules
+spec:
+  groups:
+    - name: claude-usage.rules
+      rules:
+        # =====================================================================
+        # 1. Carried inputs.
+        #
+        # The live value while the PC pushes, else the last value of the past
+        # 8 days. max() runs BEFORE last_over_time() so that the series of a
+        # replaced exporter pod cannot win: max(last_over_time(m[8d])) would
+        # return the highest last value among all pods, e.g. last week's
+        # percentage after a reset.
+        #
+        # Three sources, the first that answers wins:
+        #   1. the live value;
+        #   2. the last value of the past 10 minutes, read every 30 s. It
+        #      bridges the moments when the live series are missing although
+        #      the PC still pushes (exporter pod replaced, failed scrape):
+        #      without it the inputs would jump back by up to 5 minutes,
+        #      pushed_at included, and the collector would look dead;
+        #   3. the last value of the past 8 days, read every 5 minutes (2304
+        #      steps: a finer step would cost too much over 8 days).
+        # =====================================================================
+        - record: claude_carried:seven_day_used_percent
+          expr: |-
+            max(claude_usage_seven_day_used_percent)
+            or last_over_time(max(claude_usage_seven_day_used_percent)[10m:30s])
+            or last_over_time(max(claude_usage_seven_day_used_percent)[8d:5m])
+        - record: claude_carried:seven_day_resets_at_seconds
+          expr: |-
+            max(claude_usage_seven_day_resets_at_seconds)
+            or last_over_time(max(claude_usage_seven_day_resets_at_seconds)[10m:30s])
+            or last_over_time(max(claude_usage_seven_day_resets_at_seconds)[8d:5m])
+        - record: claude_carried:five_hour_used_percent
+          expr: |-
+            max(claude_usage_five_hour_used_percent)
+            or last_over_time(max(claude_usage_five_hour_used_percent)[10m:30s])
+            or last_over_time(max(claude_usage_five_hour_used_percent)[8d:5m])
+        - record: claude_carried:five_hour_resets_at_seconds
+          expr: |-
+            max(claude_usage_five_hour_resets_at_seconds)
+            or last_over_time(max(claude_usage_five_hour_resets_at_seconds)[10m:30s])
+            or last_over_time(max(claude_usage_five_hour_resets_at_seconds)[8d:5m])
+        - record: claude_carried:five_hour_estimated_percent
+          expr: |-
+            max(claude_usage_five_hour_estimated_percent)
+            or last_over_time(max(claude_usage_five_hour_estimated_percent)[10m:30s])
+            or last_over_time(max(claude_usage_five_hour_estimated_percent)[8d:5m])
+        - record: claude_carried:five_hour_estimated_resets_at_seconds
+          expr: |-
+            max(claude_usage_five_hour_estimated_resets_at_seconds)
+            or last_over_time(max(claude_usage_five_hour_estimated_resets_at_seconds)[10m:30s])
+            or last_over_time(max(claude_usage_five_hour_estimated_resets_at_seconds)[8d:5m])
+        - record: claude_carried:reading_at_seconds
+          expr: |-
+            max(claude_usage_reading_at_seconds)
+            or last_over_time(max(claude_usage_reading_at_seconds)[10m:30s])
+            or last_over_time(max(claude_usage_reading_at_seconds)[8d:5m])
+        - record: claude_carried:pushed_at_seconds
+          expr: |-
+            max(claude_usage_pushed_at_seconds)
+            or last_over_time(max(claude_usage_pushed_at_seconds)[10m:30s])
+            or last_over_time(max(claude_usage_pushed_at_seconds)[8d:5m])
+        - record: claude_carried:ratio_points_per_weekly_point
+          expr: |-
+            max(claude_usage_ratio_points_per_weekly_point)
+            or last_over_time(max(claude_usage_ratio_points_per_weekly_point)[10m:30s])
+            or last_over_time(max(claude_usage_ratio_points_per_weekly_point)[8d:5m])
+        - record: claude_carried:ratio_low
+          expr: |-
+            max(claude_usage_ratio_low)
+            or last_over_time(max(claude_usage_ratio_low)[10m:30s])
+            or last_over_time(max(claude_usage_ratio_low)[8d:5m])
+        - record: claude_carried:ratio_high
+          expr: |-
+            max(claude_usage_ratio_high)
+            or last_over_time(max(claude_usage_ratio_high)[10m:30s])
+            or last_over_time(max(claude_usage_ratio_high)[8d:5m])
+        - record: claude_carried:ratio_samples
+          expr: |-
+            max(claude_usage_ratio_samples)
+            or last_over_time(max(claude_usage_ratio_samples)[10m:30s])
+            or last_over_time(max(claude_usage_ratio_samples)[8d:5m])
+        - record: claude_carried:local_week_points
+          expr: |-
+            max(claude_usage_local_week_points)
+            or last_over_time(max(claude_usage_local_week_points)[10m:30s])
+            or last_over_time(max(claude_usage_local_week_points)[8d:5m])
+        - record: claude_carried:local_week_fable_points
+          expr: |-
+            max(claude_usage_local_week_fable_points)
+            or last_over_time(max(claude_usage_local_week_fable_points)[10m:30s])
+            or last_over_time(max(claude_usage_local_week_fable_points)[8d:5m])
+        - record: claude_carried:local_burn_points_per_hour
+          expr: |-
+            max(claude_usage_local_burn_points_per_hour)
+            or last_over_time(max(claude_usage_local_burn_points_per_hour)[10m:30s])
+            or last_over_time(max(claude_usage_local_burn_points_per_hour)[8d:5m])
+        - record: claude_carried:local_cost_usd_today
+          expr: |-
+            max(claude_usage_local_cost_usd_today)
+            or last_over_time(max(claude_usage_local_cost_usd_today)[10m:30s])
+            or last_over_time(max(claude_usage_local_cost_usd_today)[8d:5m])
+        - record: claude_carried:local_sessions_active
+          expr: |-
+            max(claude_usage_local_sessions_active)
+            or last_over_time(max(claude_usage_local_sessions_active)[10m:30s])
+            or last_over_time(max(claude_usage_local_sessions_active)[8d:5m])
+        # Optional inputs: pushed only when a cached /usage payload has them.
+        - record: claude_carried:fable_week_used_percent
+          expr: |-
+            max(claude_usage_fable_week_used_percent)
+            or last_over_time(max(claude_usage_fable_week_used_percent)[10m:30s])
+            or last_over_time(max(claude_usage_fable_week_used_percent)[8d:5m])
+        - record: claude_carried:fable_week_reading_at_seconds
+          expr: |-
+            max(claude_usage_fable_week_reading_at_seconds)
+            or last_over_time(max(claude_usage_fable_week_reading_at_seconds)[10m:30s])
+            or last_over_time(max(claude_usage_fable_week_reading_at_seconds)[8d:5m])
+
+        # =====================================================================
+        # 2. Weekly window. The schedule is fixed (one reset every 604800 s),
+        # so a reading whose window has ended still tells when the next one
+        # ends.
+        # =====================================================================
+
+        # Next weekly reset: the carried resets_at, moved forward by whole
+        # weeks once it has passed. This is also the gate of the whole group:
+        # it exists only when both the weekly percentage and its reset time
+        # are carried (a reset time of 0 counts as "no reading").
+        - record: claude:week_resets_at_seconds
+          expr: |-
+            (
+              (claude_carried:seven_day_resets_at_seconds > 0)
+              + 604800 * clamp_min(floor((time() - claude_carried:seven_day_resets_at_seconds) / 604800) + 1, 0)
+            )
+            and claude_carried:seven_day_used_percent
+
+        # The carried reading while its own window is running, else 0: after a
+        # reset the old percentage says nothing about the new week.
+        - record: claude:week_used_percent
+          expr: |-
+            (
+              claude_carried:seven_day_used_percent
+              * (claude_carried:seven_day_resets_at_seconds > bool time())
+            )
+            and claude:week_resets_at_seconds
+
+        # 1 while the carried weekly reading belongs to the current week, else
+        # 0: the 0 % above is then an assumption, not a measure (the PC was
+        # off, or its first reading after the reset carried the 5-hour window
+        # only). The tile can say so, and nothing is flagged or alerted on an
+        # assumed 0 % (flag_week_expiring and flag_week_behind below).
+        - record: claude:week_reading_current
+          expr: |-
+            (claude_carried:seven_day_resets_at_seconds > bool time())
+            and claude:week_used_percent
+
+        # Share of the current weekly window already elapsed (the ideal pace).
+        # 6048 s is 1 % of a week.
+        - record: claude:week_elapsed_percent
+          expr: |-
+            clamp(100 - (claude:week_resets_at_seconds - time()) / 6048, 0, 100)
+
+        # Where the week ends at the average pace so far. Absent during the
+        # first 10 % of the week, when the extrapolation means nothing.
+        - record: claude:week_projected_percent
+          expr: |-
+            clamp_max(claude:week_used_percent * 100 / (claude:week_elapsed_percent >= 10), 100)
+
+        # =====================================================================
+        # 3. Collector and 5-hour window.
+        # =====================================================================
+
+        - record: claude:collector_alive
+          expr: |-
+            ((time() - claude_carried:pushed_at_seconds) <= bool 300) and claude:week_resets_at_seconds
+            or
+            0 * claude:week_resets_at_seconds
+
+        - record: claude:reading_at_seconds
+          expr: |-
+            claude_carried:reading_at_seconds and claude:week_resets_at_seconds
+            or
+            0 * claude:week_resets_at_seconds
+
+        # End of the active 5-hour window, 0 when none is known. Source, in
+        # order: the collector's live estimate while the collector is alive,
+        # then the last provider reading, each only while its window is still
+        # running. claude:fivehour_used_percent below makes the same choice.
+        - record: claude:fivehour_resets_at_seconds
+          expr: |-
+            (claude_carried:five_hour_estimated_resets_at_seconds > time())
+              and claude_carried:five_hour_estimated_percent
+              and (claude:collector_alive == 1)
+            or
+            (claude_carried:five_hour_resets_at_seconds > time())
+              and claude_carried:five_hour_used_percent
+              and claude:week_resets_at_seconds
+            or
+            0 * claude:week_resets_at_seconds
+
+        - record: claude:fivehour_used_percent
+          expr: |-
+            claude_carried:five_hour_estimated_percent
+              and (claude_carried:five_hour_estimated_resets_at_seconds > time())
+              and (claude:collector_alive == 1)
+            or
+            claude_carried:five_hour_used_percent
+              and (claude_carried:five_hour_resets_at_seconds > time())
+              and claude:week_resets_at_seconds
+            or
+            0 * claude:week_resets_at_seconds
+
+        - record: claude:fivehour_active
+          expr: |-
+            claude:fivehour_resets_at_seconds > bool 0
+
+        # This PC's burn over the last 15 minutes, in points per hour. Only
+        # meaningful while the collector reports it.
+        - record: claude:fivehour_burn_points_per_hour
+          expr: |-
+            clamp_min(claude_carried:local_burn_points_per_hour or 0 * claude:week_resets_at_seconds, 0)
+            * claude:collector_alive
+
+        # When the active window hits 100 % at the current burn. Present only
+        # if that happens before the window resets (which also implies an
+        # active window, since the reset time is 0 otherwise). A window at
+        # 100 % or above is exhausted now, never in the past.
+        - record: claude:fivehour_exhausts_at_seconds
+          expr: |-
+            (
+              time()
+              + clamp_min(100 - claude:fivehour_used_percent, 0)
+                / (claude:fivehour_burn_points_per_hour > 0) * 3600
+            )
+            < claude:fivehour_resets_at_seconds
+
+        # =====================================================================
+        # 4. Ratio: 5-hour points per weekly point, learned by the collector.
+        # The defaults apply until it has pushed one (and guard the divisions
+        # below against a zero).
+        # =====================================================================
+        - record: claude:ratio
+          expr: |-
+            ((claude_carried:ratio_points_per_weekly_point > 0) or vector(7.5))
+            and claude:week_resets_at_seconds
+        - record: claude:ratio_low
+          expr: |-
+            ((claude_carried:ratio_low > 0) or vector(6.5))
+            and claude:week_resets_at_seconds
+        - record: claude:ratio_high
+          expr: |-
+            ((claude_carried:ratio_high > 0) or vector(9))
+            and claude:week_resets_at_seconds
+        - record: claude:ratio_samples
+          expr: |-
+            (claude_carried:ratio_samples or vector(0))
+            and claude:week_resets_at_seconds
+
+        # =====================================================================
+        # 5. What is left to do this week.
+        # =====================================================================
+
+        # Full 5-hour windows still needed to bring the week to 100 %.
+        - record: claude:week_windows_needed
+          expr: |-
+            clamp_min(100 - claude:week_used_percent, 0) * claude:ratio / 100
+
+        # The same per remaining day; the divisor never goes below one window
+        # (5 h), so the figure stays finite in the last hours.
+        - record: claude:week_windows_needed_per_day
+          expr: |-
+            claude:week_windows_needed
+            / clamp_min((claude:week_resets_at_seconds - time()) / 86400, 5 / 24)
+
+        # Seconds of the active 5-hour window that can still be used before
+        # the weekly reset: 0 without an active window, cut at the weekly
+        # reset when the window outlives it.
+        - record: claude_calc:fivehour_seconds_left
+          expr: |-
+            clamp_min(
+              (
+                (claude:fivehour_resets_at_seconds <= claude:week_resets_at_seconds)
+                or claude:week_resets_at_seconds
+              )
+              - time(),
+              0
+            )
+
+        # Points that can still be burnt before the weekly reset, best case.
+        # The fastest burn is 60 points per hour, i.e. 1 point per 60 s:
+        #   - what is left of the active window, or what its remaining time
+        #     allows, whichever is smaller;
+        #   - then 100 points per further full window of 18000 s, and for the
+        #     last partial one what its duration allows.
+        - record: claude_calc:reachable_points
+          expr: |-
+            (
+              (clamp_min(100 - claude:fivehour_used_percent, 0) <= claude_calc:fivehour_seconds_left / 60)
+              or claude_calc:fivehour_seconds_left / 60
+            )
+            + 100 * floor((claude:week_resets_at_seconds - time() - claude_calc:fivehour_seconds_left) / 18000)
+            + clamp_max((claude:week_resets_at_seconds - time() - claude_calc:fivehour_seconds_left) % 18000 / 60, 100)
+
+        # Best weekly percentage still reachable by the reset.
+        - record: claude:week_reachable_percent
+          expr: |-
+            clamp_max(claude:week_used_percent + claude_calc:reachable_points / claude:ratio, 100)
+
+        # =====================================================================
+        # 6. This PC's own usage. The weekly totals stay valid as long as they
+        # were pushed inside the current weekly window; cost and sessions only
+        # while the collector is alive.
+        # =====================================================================
+        - record: claude:local_week_points
+          expr: |-
+            claude_carried:local_week_points
+              and (claude_carried:pushed_at_seconds >= claude:week_resets_at_seconds - 604800)
+            or
+            0 * claude:week_resets_at_seconds
+        - record: claude:local_week_fable_points
+          expr: |-
+            claude_carried:local_week_fable_points
+              and (claude_carried:pushed_at_seconds >= claude:week_resets_at_seconds - 604800)
+            or
+            0 * claude:week_resets_at_seconds
+        - record: claude:local_cost_usd_today
+          expr: |-
+            (claude_carried:local_cost_usd_today or 0 * claude:week_resets_at_seconds)
+            * claude:collector_alive
+        - record: claude:local_sessions_active
+          expr: |-
+            (claude_carried:local_sessions_active or 0 * claude:week_resets_at_seconds)
+            * claude:collector_alive
+
+        # Fable-only weekly limit: optional, and only while its reading was
+        # fetched inside the current weekly window.
+        - record: claude:fable_week_used_percent
+          expr: |-
+            claude_carried:fable_week_used_percent
+            and (claude_carried:fable_week_reading_at_seconds >= claude:week_resets_at_seconds - 604800)
+
+        # =====================================================================
+        # 7. Flags, in the tile's priority order. Value 1 while true, absent
+        # otherwise.
+        # =====================================================================
+
+        # The 5-hour window is at least half used and runs out more than
+        # 30 minutes before it resets.
+        - record: claude:flag_fivehour_exhausting
+          expr: |-
+            vector(1)
+            and (claude:fivehour_resets_at_seconds - claude:fivehour_exhausts_at_seconds > 1800)
+            and (claude:fivehour_used_percent >= 50)
+
+        # Even flat out, the week can no longer reach 100 %. Only said of a
+        # reading of the current week.
+        - record: claude:flag_week_expiring
+          expr: |-
+            vector(1)
+            and (claude:week_reachable_percent < 100)
+            and (claude:week_reading_current == 1)
+
+        # More than 2 full windows per day are needed from now on. Only said
+        # of a reading of the current week.
+        #
+        # Known and accepted: in the last 5 hours of the week the per-day
+        # figure divides by 5/24 day, whatever is left. Any shortfall above
+        # 5.56 weekly points (at ratio 7.5) then reads as more than 2 per day
+        # and raises this flag and its alert, even though the remainder is
+        # easy to finish and claude:week_reachable_percent is still 100.
+        - record: claude:flag_week_behind
+          expr: |-
+            vector(1)
+            and (claude:week_windows_needed_per_day > 2)
+            and (claude:week_elapsed_percent >= 10)
+            and (claude:week_reading_current == 1)
+
+        # The week will be used up early: well ahead of the ideal pace.
+        - record: claude:flag_week_ahead
+          expr: |-
+            vector(1)
+            and (claude:week_projected_percent >= 100)
+            and (claude:week_used_percent - claude:week_elapsed_percent > 15)
+
+        # =====================================================================
+        # 8. Alerts (Pushover through the severity=warning route: one message
+        # about a minute after firing, repeated every 24 h while it lasts, and
+        # one when it resolves).
+        #
+        # Both descriptions give durations only, never clock times: the
+        # template runs in UTC. The "duree" sub-template turns humanizeDuration
+        # output ("2d 3h 4m 5s") into French ("2 j 3 h 4 min"): it drops the
+        # seconds, then a trailing "0m" and "0h", and translates the units.
+        #
+        # The "pct" sub-template prints a percentage without decimals, except
+        # that 99.5 and above reads 99 until 100 is reached: the text must not
+        # say 100 % of something that is not over yet.
+        # =====================================================================
+
+        # Value: full windows needed per day. The age of the last reading is
+        # stated because the figures may rest on a carried one (PC off).
+        #
+        # The flag exists only for a weekly reading of the current week
+        # (claude:week_reading_current), so this never fires on the 0 % that
+        # is assumed after a reset without a new reading.
+        #
+        # Wording: "fenêtre" agrees with the number as displayed (singular
+        # below 2,0), and the per-day figure is given only while 24 hours or
+        # more are left: a daily rate over less than a day means nothing.
+        - alert: ClaudeQuotaHebdoEnRetard
+          expr: |-
+            claude:week_windows_needed_per_day and claude:flag_week_behind
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Quota hebdomadaire Claude en retard
+            description: >-
+              {{- define "duree" -}}
+              {{- if lt . 60.0 -}}moins d’une minute
+              {{- else -}}{{ humanizeDuration . | reReplaceAll " [0-9]+s$" "" | reReplaceAll " 0m$" "" | reReplaceAll " 0h$" "" | reReplaceAll "d" " j" | reReplaceAll "h" " h" | reReplaceAll "m" " min" }}
+              {{- end -}}
+              {{- end -}}
+              {{- define "pct" -}}
+              {{- if and (ge . 99.5) (lt . 100.0) -}}99
+              {{- else -}}{{ printf "%.0f" . }}
+              {{- end -}}
+              {{- end -}}
+              Quota hebdomadaire Claude en retard : utilisé à
+              {{ with query "claude:week_used_percent" }}{{ . | first | value | printf "%.0f" }}{{ end }} %,
+              alors que la semaine est écoulée à
+              {{ with query "claude:week_elapsed_percent" }}{{ template "pct" (. | first | value) }}{{ end }} %.
+              Pour finir à 100 %, il reste l’équivalent de
+              {{ with query "claude:week_windows_needed" -}}
+              {{ $n := . | first | value | printf "%.1f" | reReplaceAll "[.]" "," }}{{ $n }}
+              {{ if match "^[01]," $n }}fenêtre de 5 h complète{{ else }}fenêtres de 5 h complètes{{ end }}
+              {{- end }}
+              à consommer en
+              {{ with query "claude:week_resets_at_seconds - time()" -}}
+              {{ $left := . | first | value }}{{ template "duree" $left }}
+              {{- if ge $left 86400.0 }}, soit {{ $value | printf "%.2f" | reReplaceAll "[.]" "," }} par jour (seuil d’alerte : plus de 2){{ end }}
+              {{- end }}.
+              {{- with query "time() - (claude:reading_at_seconds > 0)" }} Dernière mesure il y a {{ template "duree" (. | first | value) }}.{{ end }}
+
+        # Value: seconds until the window is exhausted. It is 0 once the
+        # percentage has reached 100 (or more: raw readings go up to 200); the
+        # title and the text then say "épuisée" instead of announcing an
+        # exhaustion to come.
+        #
+        # The flag follows the burn of the last 15 minutes, so it drops about
+        # 10 minutes into any pause and comes back when work resumes. Without
+        # keep_firing_for each pause would send a RESOLVED message and each
+        # resumption a new alert. With it the alert holds for 30 minutes after
+        # the flag is gone, with the text of its last evaluation, and resolves
+        # only if the flag has not come back by then.
+        - alert: ClaudeFenetre5hBientotEpuisee
+          expr: |-
+            (claude:fivehour_exhausts_at_seconds - time()) and claude:flag_fivehour_exhausting
+          for: 5m
+          keep_firing_for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Fenêtre Claude de 5 h
+              {{ if gt $value 0.0 }}bientôt épuisée{{ else }}épuisée{{ end }}
+            description: >-
+              {{- define "duree" -}}
+              {{- if lt . 60.0 -}}moins d’une minute
+              {{- else -}}{{ humanizeDuration . | reReplaceAll " [0-9]+s$" "" | reReplaceAll " 0m$" "" | reReplaceAll " 0h$" "" | reReplaceAll "d" " j" | reReplaceAll "h" " h" | reReplaceAll "m" " min" }}
+              {{- end -}}
+              {{- end -}}
+              {{- define "pct" -}}
+              {{- if and (ge . 99.5) (lt . 100.0) -}}99
+              {{- else -}}{{ printf "%.0f" . }}
+              {{- end -}}
+              {{- end -}}
+              Fenêtre Claude de 5 h utilisée à
+              {{ with query "claude:fivehour_used_percent" }}{{ template "pct" (. | first | value) }}{{ end }} %.
+              {{ if gt $value 0.0 -}}
+              Au rythme actuel
+              ({{ with query "claude:fivehour_burn_points_per_hour" }}{{ . | first | value | printf "%.0f" }}{{ end }} % de la fenêtre par heure),
+              elle sera épuisée dans {{ template "duree" $value }}, soit
+              {{- else -}}
+              Elle est épuisée,
+              {{- end }}
+              {{ with query "claude:fivehour_resets_at_seconds - claude:fivehour_exhausts_at_seconds" }}{{ template "duree" (. | first | value) }}{{ end }} avant sa remise à zéro.

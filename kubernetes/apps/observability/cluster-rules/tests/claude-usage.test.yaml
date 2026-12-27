@@ -1,0 +1,2427 @@
+---
+# Unit tests of ../app/prometheusrule-claude-usage.yaml (promtool test rules).
+# Run them with ./run.sh. This directory is not applied to the cluster.
+#
+# Conventions
+# - R0 = 1798318800 is Saturday 2026-12-26 21:00:00 UTC, a weekly reset.
+#   R1 = R0 + 604800 = 1798923600 is the next one.
+# - Input series carry target labels, as scraped from the graphite-exporter.
+#   "PC off" is written the way Prometheus sees it: the samples stay for 300 s
+#   after the last push, then the series goes stale.
+# - The published series are compared in THOUSANDTHS, through the expression
+#   anchored as "published" below: 48 % reads 48000, an epoch reads epoch000.
+#   The series name moves to the label "s", because arithmetic drops metric
+#   names.
+# - Such a list is exhaustive: a claude:* series that is not listed must be
+#   absent. That is how the flags and the optional series are checked.
+# - Every scenario is synthetic. The first one replays the figures read on
+#   2026-12-26 at 17:25 CET.
+# - The expected values were worked out from the definition of each series,
+#   not read back from what the rules return.
+rule_files:
+  - claude-usage.rules.yaml
+evaluation_interval: 1m
+fuzzy_compare: true
+
+tests:
+
+  # Weekly 48 %, weekly reset at 22:00 CET (R0); 5-hour window at 94 %, ending at
+  # 19:40 CET; ratio 7.5. Starts at 17:15 CET, read at 17:25 CET (10m).
+  # Best case: 6 points left in this window, then one more window of 2 h 20,
+  # capped at 100 points: 106 points / 7.5 = 14.1 weekly points, so 62.1 %.
+  - name: "PC on: the figures of 2026-12-26 17:25 CET"
+    start_timestamp: 1798301700
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '48x30'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798318800x30'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '94x30'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798310400x30'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '94x30'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798310400x30'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798301640x30'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798301700+60x30'
+      - series: 'claude_usage_ratio_points_per_weekly_point{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '7.5x30'
+      - series: 'claude_usage_ratio_low{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '6.5x30'
+      - series: 'claude_usage_ratio_high{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '9x30'
+      - series: 'claude_usage_ratio_samples{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '12x30'
+      - series: 'claude_usage_local_week_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '310x30'
+      - series: 'claude_usage_local_week_fable_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '250x30'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '12x30'
+      - series: 'claude_usage_local_cost_usd_today{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '41.5x30'
+      - series: 'claude_usage_local_sessions_active{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '3x30'
+    promql_expr_test:
+      - expr: &published 'round(1000 * label_replace({__name__=~"claude:.+"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 12000}
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798304100000}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798310400000}
+          - {labels: '{s="fivehour_used_percent"}', value: 94000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+          - {labels: '{s="flag_week_behind"}', value: 1000}
+          - {labels: '{s="flag_week_expiring"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 41500}
+          - {labels: '{s="local_sessions_active"}', value: 3000}
+          - {labels: '{s="local_week_fable_points"}', value: 250000}
+          - {labels: '{s="local_week_points"}', value: 310000}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 12000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798301640000}
+          - {labels: '{s="week_elapsed_percent"}', value: 97272}
+          - {labels: '{s="week_projected_percent"}', value: 49346}
+          - {labels: '{s="week_reachable_percent"}', value: 62133}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798318800000}
+          - {labels: '{s="week_used_percent"}', value: 48000}
+          - {labels: '{s="week_windows_needed"}', value: 3900}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 18720}
+      - expr: 'claude_calc:fivehour_seconds_left'
+        eval_time: 10m
+        exp_samples:
+          - {labels: 'claude_calc:fivehour_seconds_left', value: 8100}
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 10m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 106}
+    alert_rule_test:
+      # The 5-hour flag is up from the start: firing after 5 minutes.
+      - eval_time: 4m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 94 %. Au rythme actuel (12 % de la fenêtre par heure), elle
+                sera épuisée dans 30 min, soit 1 h 45 min avant sa remise à zéro.
+      # The weekly flag is up from the start too: firing after 30 minutes.
+      # Less than a day is left: no per-day figure (it would be 18.72).
+      - eval_time: 29m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Quota hebdomadaire Claude en retard
+              description: >-
+                Quota hebdomadaire Claude en retard : utilisé à 48 %, alors que la semaine est écoulée à 97 %.
+                Pour finir à 100 %, il reste l’équivalent de 3,9 fenêtres de 5 h complètes à consommer en 4 h 15
+                min. Dernière mesure il y a 31 min.
+
+  # Half of the week elapsed, 50 % used. The last 5-hour window ended 3 hours
+  # ago and the collector knows of no new one (estimate 0 / 0).
+  - name: "PC on: mid-week, on pace, no active 5-hour window"
+    start_timestamp: 1798620600
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '50x10'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x10'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '80x10'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798610400x10'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x10'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x10'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798620300x10'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798620600+60x10'
+      - series: 'claude_usage_ratio_points_per_weekly_point{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '7.5x10'
+      - series: 'claude_usage_ratio_low{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '6.5x10'
+      - series: 'claude_usage_ratio_high{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '9x10'
+      - series: 'claude_usage_ratio_samples{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '12x10'
+      - series: 'claude_usage_local_week_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '180x10'
+      - series: 'claude_usage_local_week_fable_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '150x10'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x10'
+      - series: 'claude_usage_local_cost_usd_today{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '3.2x10'
+      - series: 'claude_usage_local_sessions_active{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1x10'
+    promql_expr_test:
+      - expr: *published
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 0}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 0}
+          - {labels: '{s="fivehour_used_percent"}', value: 0}
+          - {labels: '{s="local_cost_usd_today"}', value: 3200}
+          - {labels: '{s="local_sessions_active"}', value: 1000}
+          - {labels: '{s="local_week_fable_points"}', value: 150000}
+          - {labels: '{s="local_week_points"}', value: 180000}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 12000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798620300000}
+          - {labels: '{s="week_elapsed_percent"}', value: 50000}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 50000}
+          - {labels: '{s="week_windows_needed"}', value: 3750}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 1071}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+
+  # Projection capped at 100 % and 20 points above the ideal pace: flag_week_ahead.
+  # Only the weekly reading is known.
+  - name: "Ahead of pace: 60 % used at 40 % of the week"
+    start_timestamp: 1798560660
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '60x1'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x1'
+    promql_expr_test:
+      - expr: *published
+        eval_time: 1m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 0}
+          - {labels: '{s="fivehour_active"}', value: 0}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 0}
+          - {labels: '{s="fivehour_used_percent"}', value: 0}
+          - {labels: '{s="flag_week_ahead"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 0}
+          - {labels: '{s="local_week_points"}', value: 0}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 0}
+          - {labels: '{s="reading_at_seconds"}', value: 0}
+          - {labels: '{s="week_elapsed_percent"}', value: 40000}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 60000}
+          - {labels: '{s="week_windows_needed"}', value: 3000}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 714}
+
+  # Exactly 15 points above the ideal pace is not "more than 15": no flag.
+  # Only the weekly reading is known.
+  - name: "Ahead of pace, threshold: 60 % used at 45 % of the week"
+    start_timestamp: 1798590900
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '60x1'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x1'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_week_ahead|week_projected_percent|week_elapsed_percent|week_used_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 1m
+        exp_samples:
+          - {labels: '{s="week_elapsed_percent"}', value: 45000}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_used_percent"}', value: 60000}
+
+  # 25 points above the pace, but no projection before 10 % of the week: no flag.
+  # Only the weekly reading is known.
+  - name: "Ahead of pace, too early: 30 % used at 5 % of the week"
+    start_timestamp: 1798348980
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '30x1'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x1'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_week_ahead|week_projected_percent|week_elapsed_percent|week_used_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 1m
+        exp_samples:
+          - {labels: '{s="week_elapsed_percent"}', value: 5000}
+          - {labels: '{s="week_used_percent"}', value: 30000}
+
+  # 40 % used, ratio 7.5: 4.5 full windows are still needed. They make exactly
+  # 2 per day when 2.25 days are left, at 10m; from 11m on it is more than 2.
+  # At 43m the reading jumps to 60 % and the week is no longer behind.
+  - name: "PC on: mid-week, behind, the alert fires after 30 minutes and clears"
+    start_timestamp: 1798728600
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '40x42 60x3'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x46'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x46'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x46'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798727880x46'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798728600+60x46'
+      - series: 'claude_usage_ratio_points_per_weekly_point{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '7.5x46'
+      - series: 'claude_usage_ratio_low{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '6.5x46'
+      - series: 'claude_usage_ratio_high{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '9x46'
+      - series: 'claude_usage_ratio_samples{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '12x46'
+      - series: 'claude_usage_local_week_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '90x46'
+      - series: 'claude_usage_local_week_fable_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '80x46'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x46'
+      - series: 'claude_usage_local_cost_usd_today{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1x46'
+      - series: 'claude_usage_local_sessions_active{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1x46'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_week_behind|week_windows_needed|week_windows_needed_per_day|week_elapsed_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{s="week_elapsed_percent"}', value: 67857}
+          - {labels: '{s="week_windows_needed"}', value: 4500}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 2000}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_week_behind|week_windows_needed|week_windows_needed_per_day|week_elapsed_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 11m
+        exp_samples:
+          - {labels: '{s="flag_week_behind"}', value: 1000}
+          - {labels: '{s="week_elapsed_percent"}', value: 67867}
+          - {labels: '{s="week_windows_needed"}', value: 4500}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 2001}
+      - expr: *published
+        eval_time: 41m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 0}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 0}
+          - {labels: '{s="fivehour_used_percent"}', value: 0}
+          - {labels: '{s="flag_week_behind"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 1000}
+          - {labels: '{s="local_sessions_active"}', value: 1000}
+          - {labels: '{s="local_week_fable_points"}', value: 80000}
+          - {labels: '{s="local_week_points"}', value: 90000}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 12000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798727880000}
+          - {labels: '{s="week_elapsed_percent"}', value: 68165}
+          - {labels: '{s="week_projected_percent"}', value: 58681}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 40000}
+          - {labels: '{s="week_windows_needed"}', value: 4500}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 2019}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_week_behind|week_windows_needed|week_windows_needed_per_day|week_elapsed_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 43m
+        exp_samples:
+          - {labels: '{s="week_elapsed_percent"}', value: 68185}
+          - {labels: '{s="week_windows_needed"}', value: 3000}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 1347}
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 41m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Quota hebdomadaire Claude en retard
+              description: >-
+                Quota hebdomadaire Claude en retard : utilisé à 40 %, alors que la semaine est écoulée à 68 %.
+                Pour finir à 100 %, il reste l’équivalent de 4,5 fenêtres de 5 h complètes à consommer en 2 j 5
+                h 29 min, soit 2,02 par jour (seuil d’alerte : plus de 2). Dernière mesure il y a 53 min.
+      - eval_time: 43m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+
+  # Ratio 20 and nothing used: 20 windows in 6.3 days is more than 2 per day,
+  # but the flag waits for 10 % of the week (1m).
+  - name: "Behind, too early: nothing is flagged before 10 % of the week"
+    start_timestamp: 1798379220
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x1'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x1'
+      - series: 'claude_usage_ratio_points_per_weekly_point{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '20x1'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_week_behind|week_windows_needed_per_day|week_elapsed_percent|week_projected_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 0m
+        exp_samples:
+          - {labels: '{s="week_elapsed_percent"}', value: 9990}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 3174}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_week_behind|week_windows_needed_per_day|week_elapsed_percent|week_projected_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 1m
+        exp_samples:
+          - {labels: '{s="flag_week_behind"}', value: 1000}
+          - {labels: '{s="week_elapsed_percent"}', value: 10000}
+          - {labels: '{s="week_projected_percent"}', value: 0}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 3175}
+
+  # The PC pushes until 15m; its samples stay until 20m and go stale at 21m.
+  # While it is alive the 5-hour figure is its estimate (65 %); afterwards the
+  # last provider reading (60 %) until that window ends, then nothing active.
+  # Two days later the weekly figures still stand, from carried values only.
+  - name: "PC off for two days"
+    start_timestamp: 1798491600
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '30x20 stale'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x20 stale'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '60x20 stale'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798502400x20 stale'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '65x20 stale'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798502400x20 stale'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798491480x20 stale'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798491600+60x15 1798492500x4 stale'
+      - series: 'claude_usage_ratio_points_per_weekly_point{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '8x20 stale'
+      - series: 'claude_usage_ratio_low{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '7x20 stale'
+      - series: 'claude_usage_ratio_high{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '9.5x20 stale'
+      - series: 'claude_usage_ratio_samples{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '5x20 stale'
+      - series: 'claude_usage_local_week_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '150x20 stale'
+      - series: 'claude_usage_local_week_fable_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '120x20 stale'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '20x20 stale'
+      - series: 'claude_usage_local_cost_usd_today{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '12x20 stale'
+      - series: 'claude_usage_local_sessions_active{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '2x20 stale'
+      - series: 'claude_usage_fable_week_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '22x20 stale'
+      - series: 'claude_usage_fable_week_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798488000x20 stale'
+    promql_expr_test:
+      - expr: *published
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fable_week_used_percent"}', value: 22000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 20000}
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798498500000}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798502400000}
+          - {labels: '{s="fivehour_used_percent"}', value: 65000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 12000}
+          - {labels: '{s="local_sessions_active"}', value: 2000}
+          - {labels: '{s="local_week_fable_points"}', value: 120000}
+          - {labels: '{s="local_week_points"}', value: 150000}
+          - {labels: '{s="ratio"}', value: 8000}
+          - {labels: '{s="ratio_high"}', value: 9500}
+          - {labels: '{s="ratio_low"}', value: 7000}
+          - {labels: '{s="ratio_samples"}', value: 5000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798491480000}
+          - {labels: '{s="week_elapsed_percent"}', value: 28671}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 30000}
+          - {labels: '{s="week_windows_needed"}', value: 5600}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 1122}
+      # Last push 300 s ago: still alive.
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(collector_alive|fivehour_used_percent|fivehour_burn_points_per_hour|local_cost_usd_today)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 20m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 20000}
+          - {labels: '{s="fivehour_used_percent"}', value: 65000}
+          - {labels: '{s="local_cost_usd_today"}', value: 12000}
+      # 360 s: not alive any more.
+      - expr: *published
+        eval_time: 21m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 0}
+          - {labels: '{s="fable_week_used_percent"}', value: 22000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798502400000}
+          - {labels: '{s="fivehour_used_percent"}', value: 60000}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 120000}
+          - {labels: '{s="local_week_points"}', value: 150000}
+          - {labels: '{s="ratio"}', value: 8000}
+          - {labels: '{s="ratio_high"}', value: 9500}
+          - {labels: '{s="ratio_low"}', value: 7000}
+          - {labels: '{s="ratio_samples"}', value: 5000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798491480000}
+          - {labels: '{s="week_elapsed_percent"}', value: 28780}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 30000}
+          - {labels: '{s="week_windows_needed"}', value: 5600}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 1123}
+      - expr: *published
+        eval_time: 2880m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 0}
+          - {labels: '{s="fable_week_used_percent"}', value: 22000}
+          - {labels: '{s="fivehour_active"}', value: 0}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 0}
+          - {labels: '{s="fivehour_used_percent"}', value: 0}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 120000}
+          - {labels: '{s="local_week_points"}', value: 150000}
+          - {labels: '{s="ratio"}', value: 8000}
+          - {labels: '{s="ratio_high"}', value: 9500}
+          - {labels: '{s="ratio_low"}', value: 7000}
+          - {labels: '{s="ratio_samples"}', value: 5000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798491480000}
+          - {labels: '{s="week_elapsed_percent"}', value: 57143}
+          - {labels: '{s="week_projected_percent"}', value: 52500}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 30000}
+          - {labels: '{s="week_windows_needed"}', value: 5600}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 1867}
+      # The raw series are long gone by then.
+      - expr: '{__name__=~"claude_usage_.+"}'
+        eval_time: 2880m
+        exp_samples: []
+      - expr: 'claude_carried:seven_day_used_percent'
+        eval_time: 2880m
+        exp_samples:
+          - {labels: 'claude_carried:seven_day_used_percent', value: 30}
+    alert_rule_test:
+      - eval_time: 2880m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 2880m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+
+  # Last reading 97 %, for the week ending at R0 (30m). The PC goes off before.
+  # The 5-hour window (30 %) ends one hour after the weekly reset.
+  # 29m: one minute left, so one more point at best: 97 + 1 / 7.5.
+  # 30m and after: used 0, next reset exactly one week later, and the PC's
+  # weekly totals and the Fable reading of the old week are dropped.
+  - name: "PC off across the weekly reset: the stale reading counts for nothing"
+    start_timestamp: 1798317000
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '97x10 stale'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798318800x10 stale'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '30x10 stale'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798322400x10 stale'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '30x10 stale'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798322400x10 stale'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798316940x10 stale'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798317000+60x5 1798317300x4 stale'
+      - series: 'claude_usage_ratio_points_per_weekly_point{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '7.5x10 stale'
+      - series: 'claude_usage_ratio_low{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '6.5x10 stale'
+      - series: 'claude_usage_ratio_high{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '9x10 stale'
+      - series: 'claude_usage_ratio_samples{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '40x10 stale'
+      - series: 'claude_usage_local_week_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '600x10 stale'
+      - series: 'claude_usage_local_week_fable_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '500x10 stale'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x10 stale'
+      - series: 'claude_usage_local_cost_usd_today{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '50x10 stale'
+      - series: 'claude_usage_local_sessions_active{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1x10 stale'
+      - series: 'claude_usage_fable_week_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '80x10 stale'
+      - series: 'claude_usage_fable_week_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798316400x10 stale'
+    promql_expr_test:
+      - expr: *published
+        eval_time: 29m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 0}
+          - {labels: '{s="fable_week_used_percent"}', value: 80000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798322400000}
+          - {labels: '{s="fivehour_used_percent"}', value: 30000}
+          - {labels: '{s="flag_week_expiring"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 500000}
+          - {labels: '{s="local_week_points"}', value: 600000}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 40000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798316940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 99990}
+          - {labels: '{s="week_projected_percent"}', value: 97010}
+          - {labels: '{s="week_reachable_percent"}', value: 97133}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798318800000}
+          - {labels: '{s="week_used_percent"}', value: 97000}
+          - {labels: '{s="week_windows_needed"}', value: 225}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 1080}
+      # The window outlives the week: only 60 s of it count.
+      - expr: 'claude_calc:fivehour_seconds_left'
+        eval_time: 29m
+        exp_samples:
+          - {labels: 'claude_calc:fivehour_seconds_left', value: 60}
+      - expr: *published
+        eval_time: 30m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 0}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798322400000}
+          - {labels: '{s="fivehour_used_percent"}', value: 30000}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 0}
+          - {labels: '{s="local_week_points"}', value: 0}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 40000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798316940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 0}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 0}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 0}
+          - {labels: '{s="week_windows_needed"}', value: 7500}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 1071}
+      - expr: *published
+        eval_time: 35m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 0}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798322400000}
+          - {labels: '{s="fivehour_used_percent"}', value: 30000}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 0}
+          - {labels: '{s="local_week_points"}', value: 0}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 40000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798316940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 50}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 0}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 0}
+          - {labels: '{s="week_windows_needed"}', value: 7500}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 1072}
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+
+  # The provider reading still dates from last week (97 %, 5-hour window ended
+  # at R0 - 20 min). The collector is alive and estimates a new window at 4 %,
+  # ending at R0 + 5 h. No ratio was ever pushed: 7.5 / 6.5 / 9 / 0.
+  - name: "PC on after the weekly reset: stale reading, new window known to the collector only, no ratio yet"
+    start_timestamp: 1798319400
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '97x5'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798318800x5'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '88x5'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798317600x5'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '4x5'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798336800x5'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798317900x5'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798319400+60x5'
+      - series: 'claude_usage_local_week_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '2.5x5'
+      - series: 'claude_usage_local_week_fable_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '2x5'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '6x5'
+      - series: 'claude_usage_local_cost_usd_today{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '51x5'
+      - series: 'claude_usage_local_sessions_active{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '2x5'
+    promql_expr_test:
+      - expr: *published
+        eval_time: 5m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 6000}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798336800000}
+          - {labels: '{s="fivehour_used_percent"}', value: 4000}
+          - {labels: '{s="local_cost_usd_today"}', value: 51000}
+          - {labels: '{s="local_sessions_active"}', value: 2000}
+          - {labels: '{s="local_week_fable_points"}', value: 2000}
+          - {labels: '{s="local_week_points"}', value: 2500}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 0}
+          - {labels: '{s="reading_at_seconds"}', value: 1798317900000}
+          - {labels: '{s="week_elapsed_percent"}', value: 149}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 0}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 0}
+          - {labels: '{s="week_windows_needed"}', value: 7500}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 1073}
+
+  # The collector is alive and its last reading is two minutes old, but that
+  # reading carried the 5-hour window only: the weekly one (97 %) is still the
+  # one of the week that ended at R0, 3.25 days ago at 10m. It counts for 0 %,
+  # so 7.5 windows are needed, more than 2 per day from 11m on. That 0 % is an
+  # assumption (claude:week_reading_current is 0): no flag, hence no alert at
+  # 41m. At 43m a weekly reading of the current week arrives and says 0 % too:
+  # now it is a measure, the flag comes up and the alert fires 30 minutes later.
+  - name: "No weekly reading since the weekly reset: no flag and no alert on an assumed 0 %"
+    start_timestamp: 1798599000
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '97x42 0x37'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798318800x42 1798923600x37'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '12x80'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798613400x80'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '12x80'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798613400x80'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x80'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798598880x42 1798601550x37'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798599000+60x80'
+    promql_expr_test:
+      - expr: *published
+        eval_time: 41m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798613400000}
+          - {labels: '{s="fivehour_used_percent"}', value: 12000}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 0}
+          - {labels: '{s="local_week_points"}', value: 0}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 0}
+          - {labels: '{s="reading_at_seconds"}', value: 1798598880000}
+          - {labels: '{s="week_elapsed_percent"}', value: 46736}
+          - {labels: '{s="week_projected_percent"}', value: 0}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 0}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 0}
+          - {labels: '{s="week_windows_needed"}', value: 7500}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 2012}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reading_current|week_used_percent|week_windows_needed_per_day|flag_week_behind|flag_week_expiring)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 42m
+        exp_samples:
+          - {labels: '{s="week_reading_current"}', value: 0}
+          - {labels: '{s="week_used_percent"}', value: 0}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 2012}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reading_current|week_used_percent|week_windows_needed_per_day|flag_week_behind|flag_week_expiring)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 43m
+        exp_samples:
+          - {labels: '{s="flag_week_behind"}', value: 1000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_used_percent"}', value: 0}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 2012}
+      - expr: *published
+        eval_time: 73m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798613400000}
+          - {labels: '{s="fivehour_used_percent"}', value: 12000}
+          - {labels: '{s="flag_week_behind"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 0}
+          - {labels: '{s="local_week_points"}', value: 0}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 0}
+          - {labels: '{s="reading_at_seconds"}', value: 1798601550000}
+          - {labels: '{s="week_elapsed_percent"}', value: 47054}
+          - {labels: '{s="week_projected_percent"}', value: 0}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 0}
+          - {labels: '{s="week_windows_needed"}', value: 7500}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 2024}
+    alert_rule_test:
+      # 41m is when the alert would fire if the assumed 0 % counted.
+      - eval_time: 41m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 42m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 72m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 73m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Quota hebdomadaire Claude en retard
+              description: >-
+                Quota hebdomadaire Claude en retard : utilisé à 0 %, alors que la semaine est écoulée à 47 %.
+                Pour finir à 100 %, il reste l’équivalent de 7,5 fenêtres de 5 h complètes à consommer en 3 j 16
+                h 57 min, soit 2,02 par jour (seuil d’alerte : plus de 2). Dernière mesure il y a 30 min.
+
+  # The last weekly reading (97 %) is the one of the week that ended at R0. Ten
+  # hours are left, worth about 200 points at best, i.e. about 27 weekly points:
+  # from an assumed 0 % the week could not reach 100 %, and about 18 windows per
+  # day would be needed. Neither is flagged on an assumption (2m). At 3m a
+  # reading of the current week arrives (20 %): both flags come up, alert 30
+  # minutes later.
+  - name: "No weekly reading since the weekly reset, ten hours before the next one: nothing is flagged as lost"
+    start_timestamp: 1798887300
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '97x2 20x40'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798318800x2 1798923600x40'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x43'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x43'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x43'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798315200x2 1798887460x40'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798887300+60x43'
+    promql_expr_test:
+      - expr: *published
+        eval_time: 2m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 0}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 0}
+          - {labels: '{s="fivehour_used_percent"}', value: 0}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 0}
+          - {labels: '{s="local_week_points"}', value: 0}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 0}
+          - {labels: '{s="reading_at_seconds"}', value: 1798315200000}
+          - {labels: '{s="week_elapsed_percent"}', value: 94018}
+          - {labels: '{s="week_projected_percent"}', value: 0}
+          - {labels: '{s="week_reachable_percent"}', value: 27067}
+          - {labels: '{s="week_reading_current"}', value: 0}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 0}
+          - {labels: '{s="week_windows_needed"}', value: 7500}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 17910}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reading_current|week_used_percent|week_reachable_percent|week_windows_needed_per_day|flag_week_behind|flag_week_expiring)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 3m
+        exp_samples:
+          - {labels: '{s="flag_week_behind"}', value: 1000}
+          - {labels: '{s="flag_week_expiring"}', value: 1000}
+          - {labels: '{s="week_reachable_percent"}', value: 46933}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_used_percent"}', value: 20000}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 14352}
+      - expr: *published
+        eval_time: 33m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 0}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 0}
+          - {labels: '{s="fivehour_used_percent"}', value: 0}
+          - {labels: '{s="flag_week_behind"}', value: 1000}
+          - {labels: '{s="flag_week_expiring"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 0}
+          - {labels: '{s="local_week_points"}', value: 0}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 0}
+          - {labels: '{s="reading_at_seconds"}', value: 1798887460000}
+          - {labels: '{s="week_elapsed_percent"}', value: 94325}
+          - {labels: '{s="week_projected_percent"}', value: 21203}
+          - {labels: '{s="week_reachable_percent"}', value: 46667}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 20000}
+          - {labels: '{s="week_windows_needed"}', value: 6000}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 15105}
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 32m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 33m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Quota hebdomadaire Claude en retard
+              description: >-
+                Quota hebdomadaire Claude en retard : utilisé à 20 %, alors que la semaine est écoulée à 94 %.
+                Pour finir à 100 %, il reste l’équivalent de 6,0 fenêtres de 5 h complètes à consommer en 9 h 32
+                min. Dernière mesure il y a 30 min.
+
+  # Zeros pushed for the ratio and its bounds fall back to the defaults.
+  - name: "A ratio of 0 is not a ratio"
+    start_timestamp: 1798405200
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '30x1'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x1'
+      - series: 'claude_usage_ratio_points_per_weekly_point{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x1'
+      - series: 'claude_usage_ratio_low{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x1'
+      - series: 'claude_usage_ratio_high{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x1'
+      - series: 'claude_usage_ratio_samples{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x1'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(ratio|ratio_low|ratio_high|ratio_samples|week_windows_needed)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 1m
+        exp_samples:
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 0}
+          - {labels: '{s="week_windows_needed"}', value: 5250}
+
+  - name: "Nothing was ever pushed: no series, no alert"
+    start_timestamp: 1798405200
+    interval: 1m
+    input_series:
+      - series: 'up{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1x45'
+    promql_expr_test:
+      - expr: '{__name__=~"claude.+"}'
+        eval_time: 0m
+        exp_samples: []
+      - expr: '{__name__=~"claude.+"}'
+        eval_time: 45m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+
+  # Everything but the weekly percentage is pushed. The inputs are carried,
+  # yet no claude:* series may exist without a weekly reading.
+  - name: "No weekly reading: nothing is published"
+    start_timestamp: 1798405200
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x45'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '70x45'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798414200x45'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '70x45'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798414200x45'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798405200x45'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798405200+60x45'
+      - series: 'claude_usage_ratio_points_per_weekly_point{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '7.5x45'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '60x45'
+      - series: 'claude_usage_local_week_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '10x45'
+      - series: 'claude_usage_local_cost_usd_today{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1x45'
+      - series: 'claude_usage_local_sessions_active{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1x45'
+    promql_expr_test:
+      - expr: '{__name__=~"claude:.+|claude_calc:.+"}'
+        eval_time: 45m
+        exp_samples: []
+      - expr: 'claude_carried:five_hour_used_percent'
+        eval_time: 45m
+        exp_samples:
+          - {labels: 'claude_carried:five_hour_used_percent', value: 70}
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+
+  - name: "A weekly reset time of 0 is not a reading"
+    start_timestamp: 1798405200
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '40x1'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x1'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798405200+60x1'
+    promql_expr_test:
+      - expr: '{__name__=~"claude:.+|claude_calc:.+"}'
+        eval_time: 1m
+        exp_samples: []
+
+  # Estimate 50 %, burn 60 points per hour: exhausted 3000 s from now, whenever
+  # "now" is. The window ends at start + 4980 s.
+  #  2m: exhausted 1860 s before the reset: flag.
+  #  3m: exactly 1800 s before: no flag.
+  # 32m: 60 s before: still an exhaustion time.
+  # 33m: at the reset itself: none.
+  - name: "5-hour exhaustion: the 1800 s threshold"
+    start_timestamp: 1798578000
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '50x33'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x33'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '45x33'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798582980x33'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '50x33'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798582980x33'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798577940x33'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798578000+60x33'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '60x33'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_fivehour_exhausting|fivehour_exhausts_at_seconds)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 2m
+        exp_samples:
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798581120000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_fivehour_exhausting|fivehour_exhausts_at_seconds)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 3m
+        exp_samples:
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798581180000}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_fivehour_exhausting|fivehour_exhausts_at_seconds)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 32m
+        exp_samples:
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798582920000}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_fivehour_exhausting|fivehour_exhausts_at_seconds)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 33m
+        exp_samples: []
+
+  # Burn 60 points per hour, window ending at start + 4 h. The estimate is
+  # 49.9 % until 4m (no flag, whatever the margin) and 50 % from 5m on.
+  - name: "5-hour exhaustion: the 50 % threshold, and the alert after 5 minutes"
+    start_timestamp: 1798578000
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '50x15'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x15'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '45x15'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798592400x15'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '49.9x4 50x10'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798592400x15'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798577940x15'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798578000+60x15'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '60x15'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_fivehour_exhausting|fivehour_exhausts_at_seconds|fivehour_used_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 4m
+        exp_samples:
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798581246000}
+          - {labels: '{s="fivehour_used_percent"}', value: 49900}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_fivehour_exhausting|fivehour_exhausts_at_seconds|fivehour_used_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 5m
+        exp_samples:
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798581300000}
+          - {labels: '{s="fivehour_used_percent"}', value: 50000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+      - expr: *published
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 60000}
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798581600000}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798592400000}
+          - {labels: '{s="fivehour_used_percent"}', value: 50000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 0}
+          - {labels: '{s="local_week_points"}', value: 0}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 0}
+          - {labels: '{s="reading_at_seconds"}', value: 1798577940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 42956}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 50000}
+          - {labels: '{s="week_windows_needed"}', value: 3750}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 939}
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 50 %. Au rythme actuel (60 % de la fenêtre par heure), elle
+                sera épuisée dans 50 min, soit 3 h avant sa remise à zéro.
+
+  - name: "5-hour exhaustion: no burn, no exhaustion time"
+    start_timestamp: 1798578000
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '50x1'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x1'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '80x1'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798592400x1'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '80x1'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798592400x1'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798577940x1'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798578000+60x1'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x1'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_fivehour_exhausting|fivehour_exhausts_at_seconds|fivehour_used_percent|fivehour_burn_points_per_hour|fivehour_active)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 1m
+        exp_samples:
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_used_percent"}', value: 80000}
+
+  # Estimate 99.4 %, burn 60 points per hour: 36 s to go.
+  - name: "5-hour exhaustion: less than a minute away"
+    start_timestamp: 1798578000
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '50x5'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x5'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '45x5'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798592400x5'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '99.4x5'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798592400x5'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798577940x5'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798578000+60x5'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '60x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 99 %. Au rythme actuel (60 % de la fenêtre par heure), elle
+                sera épuisée dans moins d’une minute, soit 3 h 54 min avant sa remise à zéro.
+
+  # Estimate 60 %, window ending at start + 4 h. The burn is 40 points per hour
+  # while working (exhaustion one hour away: flag) and 0 during a pause (no
+  # exhaustion time, no flag). Work at 0-9m, 30-39m and 80-89m.
+  # The alert fires at 5m and holds through the 20-minute pause. It resolves
+  # 30 minutes after the flag dropped for good (keep_firing_for), i.e. at 70m,
+  # in the 40-minute pause; it then needs its 5 minutes again (85m) and
+  # resolves at 120m. While held, it keeps the text of the last minute of work.
+  - name: "5-hour alert: a pause in the work does not resolve it"
+    start_timestamp: 1798578000
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '50x130'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x130'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '45x130'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798592400x130'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '60x130'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798592400x130'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798577940x130'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798578000+60x130'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '40x9 0x19 40x9 0x39 40x9 0x40'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_fivehour_exhausting|fivehour_exhausts_at_seconds|fivehour_burn_points_per_hour)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 9m
+        exp_samples:
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 40000}
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798582140000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+      # In the pause the flag is gone, the alert is not (see below).
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_fivehour_exhausting|fivehour_exhausts_at_seconds|fivehour_burn_points_per_hour)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(flag_fivehour_exhausting|fivehour_exhausts_at_seconds|fivehour_burn_points_per_hour)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 69m
+        exp_samples:
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 60 %. Au rythme actuel (40 % de la fenêtre par heure), elle
+                sera épuisée dans 1 h, soit 2 h 55 min avant sa remise à zéro.
+      # First minute of the pause, then its last one: held, text of 9m.
+      - eval_time: 10m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 60 %. Au rythme actuel (40 % de la fenêtre par heure), elle
+                sera épuisée dans 1 h, soit 2 h 51 min avant sa remise à zéro.
+      - eval_time: 29m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 60 %. Au rythme actuel (40 % de la fenêtre par heure), elle
+                sera épuisée dans 1 h, soit 2 h 51 min avant sa remise à zéro.
+      - eval_time: 39m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 60 %. Au rythme actuel (40 % de la fenêtre par heure), elle
+                sera épuisée dans 1 h, soit 2 h 21 min avant sa remise à zéro.
+      # Flag gone since 40m: held until 69m with the text of 39m.
+      - eval_time: 69m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 60 %. Au rythme actuel (40 % de la fenêtre par heure), elle
+                sera épuisée dans 1 h, soit 2 h 21 min avant sa remise à zéro.
+      - eval_time: 70m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+      # Work again from 80m: a new alert, after 5 minutes.
+      - eval_time: 84m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+      - eval_time: 85m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 60 %. Au rythme actuel (40 % de la fenêtre par heure), elle
+                sera épuisée dans 1 h, soit 1 h 35 min avant sa remise à zéro.
+      - eval_time: 119m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 60 %. Au rythme actuel (40 % de la fenêtre par heure), elle
+                sera épuisée dans 1 h, soit 1 h 31 min avant sa remise à zéro.
+      - eval_time: 120m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+
+  # Only the weekly reading is known (50 %), so every other published series
+  # sits at its default. No active window: the time left is cut in windows of
+  # 18000 s worth 100 points each; the last, partial one is worth 1 point per
+  # minute, capped at 100. Starts 36060 s before the weekly reset.
+  - name: "Reachable percentage: full windows, partial window and the 100-point cap"
+    start_timestamp: 1798887540
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '50x551'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x551'
+    promql_expr_test:
+      - expr: *published
+        eval_time: 0m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 0}
+          - {labels: '{s="fivehour_active"}', value: 0}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 0}
+          - {labels: '{s="fivehour_used_percent"}', value: 0}
+          - {labels: '{s="flag_week_behind"}', value: 1000}
+          - {labels: '{s="flag_week_expiring"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 0}
+          - {labels: '{s="local_week_points"}', value: 0}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 0}
+          - {labels: '{s="reading_at_seconds"}', value: 0}
+          - {labels: '{s="week_elapsed_percent"}', value: 94038}
+          - {labels: '{s="week_projected_percent"}', value: 53170}
+          - {labels: '{s="week_reachable_percent"}', value: 76800}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 50000}
+          - {labels: '{s="week_windows_needed"}', value: 3750}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 8985}
+      # 36060 s left: 201 points.
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 0m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 201}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 0m
+        exp_samples:
+          - {labels: '{s="week_reachable_percent"}', value: 76800}
+      # 36000 s left: 200 points.
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 1m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 200}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 1m
+        exp_samples:
+          - {labels: '{s="week_reachable_percent"}', value: 76667}
+      # 35940 s left: 200 points.
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 2m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 200}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 2m
+        exp_samples:
+          - {labels: '{s="week_reachable_percent"}', value: 76667}
+      # 18060 s left: 101 points.
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 300m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 101}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 300m
+        exp_samples:
+          - {labels: '{s="week_reachable_percent"}', value: 63467}
+      # 18000 s left: 100 points.
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 301m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 100}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 301m
+        exp_samples:
+          - {labels: '{s="week_reachable_percent"}', value: 63333}
+      # 17940 s left: 100 points.
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 302m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 100}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 302m
+        exp_samples:
+          - {labels: '{s="week_reachable_percent"}', value: 63333}
+      # 6000 s left: 100 points.
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 501m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 100}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 501m
+        exp_samples:
+          - {labels: '{s="week_reachable_percent"}', value: 63333}
+      # 5940 s left: 99 points.
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 502m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 99}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 502m
+        exp_samples:
+          - {labels: '{s="week_reachable_percent"}', value: 63200}
+      # 3000 s left: 50 points.
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 551m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 50}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 551m
+        exp_samples:
+          - {labels: '{s="week_reachable_percent"}', value: 56667}
+    alert_rule_test:
+      # No reading time was ever pushed: the alert says nothing about its age.
+      - eval_time: 30m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Quota hebdomadaire Claude en retard
+              description: >-
+                Quota hebdomadaire Claude en retard : utilisé à 50 %, alors que la semaine est écoulée à 94 %.
+                Pour finir à 100 %, il reste l’équivalent de 3,8 fenêtres de 5 h complètes à consommer en 9 h 31
+                min.
+
+  # Window at 90 %, ending 3000 s before the weekly reset (worth 50 points).
+  - name: "Reachable percentage: what is left of the active window"
+    start_timestamp: 1798919400
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '50x20'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x20'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '90x20'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798920600x20'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '90x20'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798920600x20'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798919340x20'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798919400+60x20'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '0x20'
+    promql_expr_test:
+      # 1200 s left in the window: its last 10 points fit.
+      - expr: 'claude_calc:fivehour_seconds_left'
+        eval_time: 0m
+        exp_samples:
+          - {labels: 'claude_calc:fivehour_seconds_left', value: 1200}
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 0m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 60}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent|fivehour_active|flag_week_expiring)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 0m
+        exp_samples:
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="flag_week_expiring"}', value: 1000}
+          - {labels: '{s="week_reachable_percent"}', value: 58000}
+      # 600 s: they just fit.
+      - expr: 'claude_calc:fivehour_seconds_left'
+        eval_time: 10m
+        exp_samples:
+          - {labels: 'claude_calc:fivehour_seconds_left', value: 600}
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 10m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 60}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent|fivehour_active|flag_week_expiring)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="flag_week_expiring"}', value: 1000}
+          - {labels: '{s="week_reachable_percent"}', value: 58000}
+      # 300 s: only 5 of them.
+      - expr: 'claude_calc:fivehour_seconds_left'
+        eval_time: 15m
+        exp_samples:
+          - {labels: 'claude_calc:fivehour_seconds_left', value: 300}
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 15m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 55}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent|fivehour_active|flag_week_expiring)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 15m
+        exp_samples:
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="flag_week_expiring"}', value: 1000}
+          - {labels: '{s="week_reachable_percent"}', value: 57333}
+      # The window has just ended: the 50 minutes after it only.
+      - expr: 'claude_calc:fivehour_seconds_left'
+        eval_time: 20m
+        exp_samples:
+          - {labels: 'claude_calc:fivehour_seconds_left', value: 0}
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 20m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 50}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_reachable_percent|fivehour_active|flag_week_expiring)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 20m
+        exp_samples:
+          - {labels: '{s="fivehour_active"}', value: 0}
+          - {labels: '{s="flag_week_expiring"}', value: 1000}
+          - {labels: '{s="week_reachable_percent"}', value: 56667}
+
+  # The exporter pod is replaced around the weekly reset, then the PC goes off.
+  # Pod a reported 97 % for the week ending at R0 (30m); pod b reports 3 % for
+  # the next week from 40m to 50m. The carried value must be the LAST one
+  # (3 %), not the highest last value among the pods (97 %).
+  - name: "Exporter pod replaced: the last value wins, not the highest"
+    start_timestamp: 1798317000
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '97x10 stale'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798318800x10 stale'
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x39 3x10 stale'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x39 1798923600x10 stale'
+    promql_expr_test:
+      # Pod a, live.
+      - expr: 'claude_carried:seven_day_used_percent'
+        eval_time: 5m
+        exp_samples:
+          - {labels: 'claude_carried:seven_day_used_percent', value: 97}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_used_percent|week_resets_at_seconds)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 5m
+        exp_samples:
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798318800000}
+          - {labels: '{s="week_used_percent"}', value: 97000}
+      # After the reset, nothing new yet: the old reading counts for nothing.
+      - expr: 'claude_carried:seven_day_used_percent'
+        eval_time: 35m
+        exp_samples:
+          - {labels: 'claude_carried:seven_day_used_percent', value: 97}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_used_percent|week_resets_at_seconds)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 35m
+        exp_samples:
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 0}
+      # Pod b, live.
+      - expr: 'claude_carried:seven_day_used_percent'
+        eval_time: 45m
+        exp_samples:
+          - {labels: 'claude_carried:seven_day_used_percent', value: 3}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_used_percent|week_resets_at_seconds)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 45m
+        exp_samples:
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 3000}
+      # PC off: carried from pod b.
+      - expr: 'claude_carried:seven_day_used_percent'
+        eval_time: 120m
+        exp_samples:
+          - {labels: 'claude_carried:seven_day_used_percent', value: 3}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_used_percent|week_resets_at_seconds)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 120m
+        exp_samples:
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 3000}
+      # What the obvious expression would have answered.
+      - expr: 'max(last_over_time(claude_usage_seven_day_used_percent[8d]))'
+        eval_time: 120m
+        exp_samples:
+          - {labels: '{}', value: 97}
+
+  # Pod a is scraped until 13m and gone at 14m; pod b has its first values at
+  # 17m. Every push is 50 s old when scraped. Meanwhile the series must hold the
+  # LAST values of pod a (72 %, burn 56, pushed 110 to 230 s ago: still alive),
+  # not those of the last 5-minute step (10m: 70 %, burn 40, pushed up to 410 s
+  # ago), and the 5-hour alert must go on with them.
+  - name: "Exporter pod replaced while the PC is on: nothing blinks"
+    start_timestamp: 1798578000
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '50x13 stale'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x13 stale'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '60x13 stale'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798590000x13 stale'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '70x11 72x1 stale'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798590000x13 stale'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798577940x13 stale'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798577950+60x13 stale'
+      - series: 'claude_usage_ratio_points_per_weekly_point{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '7.5x13 stale'
+      - series: 'claude_usage_ratio_low{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '6.5x13 stale'
+      - series: 'claude_usage_ratio_high{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '9x13 stale'
+      - series: 'claude_usage_ratio_samples{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '12x13 stale'
+      - series: 'claude_usage_local_week_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '300x13 stale'
+      - series: 'claude_usage_local_week_fable_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '250x13 stale'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '40x11 56x1 stale'
+      - series: 'claude_usage_local_cost_usd_today{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '10x11 10.5x1 stale'
+      - series: 'claude_usage_local_sessions_active{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1x13 stale'
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 50x13'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 1798923600x13'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 60x13'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 1798590000x13'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 74x13'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 1798590000x13'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 1798577940x13'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 1798578970+60x13'
+      - series: 'claude_usage_ratio_points_per_weekly_point{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 7.5x13'
+      - series: 'claude_usage_ratio_low{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 6.5x13'
+      - series: 'claude_usage_ratio_high{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 9x13'
+      - series: 'claude_usage_ratio_samples{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 12x13'
+      - series: 'claude_usage_local_week_points{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 300x13'
+      - series: 'claude_usage_local_week_fable_points{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 250x13'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 52x13'
+      - series: 'claude_usage_local_cost_usd_today{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 11x13'
+      - series: 'claude_usage_local_sessions_active{job="graphite-exporter",instance="192.0.2.20:9108",pod="graphite-exporter-b"}'
+        values: '_x17 1x13'
+    promql_expr_test:
+      - expr: *published
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 40000}
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798581300000}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798590000000}
+          - {labels: '{s="fivehour_used_percent"}', value: 70000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 10000}
+          - {labels: '{s="local_sessions_active"}', value: 1000}
+          - {labels: '{s="local_week_fable_points"}', value: 250000}
+          - {labels: '{s="local_week_points"}', value: 300000}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 12000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798577940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 42956}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 50000}
+          - {labels: '{s="week_windows_needed"}', value: 3750}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 939}
+      - expr: *published
+        eval_time: 13m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 56000}
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798580580000}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798590000000}
+          - {labels: '{s="fivehour_used_percent"}', value: 72000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 10500}
+          - {labels: '{s="local_sessions_active"}', value: 1000}
+          - {labels: '{s="local_week_fable_points"}', value: 250000}
+          - {labels: '{s="local_week_points"}', value: 300000}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 12000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798577940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 42986}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 50000}
+          - {labels: '{s="week_windows_needed"}', value: 3750}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 940}
+      # No raw series at all for three minutes.
+      - expr: '{__name__=~"claude_usage_.+"}'
+        eval_time: 15m
+        exp_samples: []
+      - expr: *published
+        eval_time: 14m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 56000}
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798580640000}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798590000000}
+          - {labels: '{s="fivehour_used_percent"}', value: 72000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 10500}
+          - {labels: '{s="local_sessions_active"}', value: 1000}
+          - {labels: '{s="local_week_fable_points"}', value: 250000}
+          - {labels: '{s="local_week_points"}', value: 300000}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 12000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798577940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 42996}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 50000}
+          - {labels: '{s="week_windows_needed"}', value: 3750}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 940}
+      - expr: *published
+        eval_time: 15m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 56000}
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798580700000}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798590000000}
+          - {labels: '{s="fivehour_used_percent"}', value: 72000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 10500}
+          - {labels: '{s="local_sessions_active"}', value: 1000}
+          - {labels: '{s="local_week_fable_points"}', value: 250000}
+          - {labels: '{s="local_week_points"}', value: 300000}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 12000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798577940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 43006}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 50000}
+          - {labels: '{s="week_windows_needed"}', value: 3750}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 940}
+      - expr: *published
+        eval_time: 16m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 56000}
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798580760000}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798590000000}
+          - {labels: '{s="fivehour_used_percent"}', value: 72000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 10500}
+          - {labels: '{s="local_sessions_active"}', value: 1000}
+          - {labels: '{s="local_week_fable_points"}', value: 250000}
+          - {labels: '{s="local_week_points"}', value: 300000}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 12000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798577940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 43016}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 50000}
+          - {labels: '{s="week_windows_needed"}', value: 3750}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 940}
+      - expr: *published
+        eval_time: 17m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 52000}
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798580820000}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798590000000}
+          - {labels: '{s="fivehour_used_percent"}', value: 74000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 11000}
+          - {labels: '{s="local_sessions_active"}', value: 1000}
+          - {labels: '{s="local_week_fable_points"}', value: 250000}
+          - {labels: '{s="local_week_points"}', value: 300000}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 12000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798577940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 43026}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 50000}
+          - {labels: '{s="week_windows_needed"}', value: 3750}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 940}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 70 %. Au rythme actuel (40 % de la fenêtre par heure), elle
+                sera épuisée dans 45 min, soit 2 h 30 min avant sa remise à zéro.
+      - eval_time: 16m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 72 %. Au rythme actuel (56 % de la fenêtre par heure), elle
+                sera épuisée dans 30 min, soit 2 h 34 min avant sa remise à zéro.
+      - eval_time: 17m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 74 %. Au rythme actuel (52 % de la fenêtre par heure), elle
+                sera épuisée dans 30 min, soit 2 h 33 min avant sa remise à zéro.
+
+  # The collector may push raw readings up to 200 %. Here the week reads 150 %
+  # at 3 days of 7 and the 5-hour window 135 % (estimate; provider 130 %), with
+  # 2 h 30 left at the start and a burn of 30 points per hour.
+  # The percentages are published as they are. What is derived from them is
+  # floored or capped: 0 window needed, 0 per day, projection and reachable
+  # at 100 %, and the active window adds no point: 5m leaves 336600 s after it,
+  # i.e. 18 full windows and a partial one of 12600 s capped at 100 points.
+  # The window counts as exhausted NOW (not in the past): the 5-hour alert
+  # says so in its title and its text, with no time to exhaustion. The weekly
+  # alert stays silent.
+  - name: "Readings above 100 %: nothing left to do, nothing negative"
+    start_timestamp: 1798578000
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '150x35'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x35'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '130x35'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798587000x35'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '135x35'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798587000x35'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798577940x35'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798578000+60x35'
+      - series: 'claude_usage_ratio_points_per_weekly_point{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '7.5x35'
+      - series: 'claude_usage_ratio_low{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '6.5x35'
+      - series: 'claude_usage_ratio_high{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '9x35'
+      - series: 'claude_usage_ratio_samples{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '12x35'
+      - series: 'claude_usage_local_week_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '900x35'
+      - series: 'claude_usage_local_week_fable_points{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '700x35'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '30x35'
+      - series: 'claude_usage_local_cost_usd_today{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '80x35'
+      - series: 'claude_usage_local_sessions_active{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '2x35'
+    promql_expr_test:
+      - expr: *published
+        eval_time: 5m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 30000}
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798578300000}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798587000000}
+          - {labels: '{s="fivehour_used_percent"}', value: 135000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+          - {labels: '{s="flag_week_ahead"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 80000}
+          - {labels: '{s="local_sessions_active"}', value: 2000}
+          - {labels: '{s="local_week_fable_points"}', value: 700000}
+          - {labels: '{s="local_week_points"}', value: 900000}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 12000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798577940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 42907}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 150000}
+          - {labels: '{s="week_windows_needed"}', value: 0}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 0}
+      - expr: 'claude_calc:fivehour_seconds_left'
+        eval_time: 5m
+        exp_samples:
+          - {labels: 'claude_calc:fivehour_seconds_left', value: 8700}
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 5m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 1900}
+      # Exhausted at the evaluation time itself.
+      - expr: 'claude:fivehour_exhausts_at_seconds - time()'
+        eval_time: 5m
+        exp_samples:
+          - {labels: '{}', value: 0}
+      - expr: *published
+        eval_time: 35m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 1000}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 30000}
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798580100000}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798587000000}
+          - {labels: '{s="fivehour_used_percent"}', value: 135000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+          - {labels: '{s="flag_week_ahead"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 80000}
+          - {labels: '{s="local_sessions_active"}', value: 2000}
+          - {labels: '{s="local_week_fable_points"}', value: 700000}
+          - {labels: '{s="local_week_points"}', value: 900000}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 12000}
+          - {labels: '{s="reading_at_seconds"}', value: 1798577940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 43204}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 150000}
+          - {labels: '{s="week_windows_needed"}', value: 0}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 0}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 135 %. Elle est épuisée, 2 h 25 min avant sa remise à zéro.
+      - eval_time: 35m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 135 %. Elle est épuisée, 1 h 55 min avant sa remise à zéro.
+      - eval_time: 35m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+
+  # Burn 60 points per hour, window ending at start + 4 h. Estimate 99.5 % until
+  # 5m (30 s to go), 99.6 % until 9m (24 s to go), 100 % from 10m. While the
+  # exhaustion is still to come the text must not read 100 %. At 100 % the
+  # window is exhausted, and the title says so as well.
+  - name: "5-hour window around 100 %: 99.5 % and above reads 99 until the window is exhausted"
+    start_timestamp: 1798578000
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '50x15'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x15'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '45x15'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798592400x15'
+      - series: 'claude_usage_five_hour_estimated_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '99.5x5 99.6x3 100x5'
+      - series: 'claude_usage_five_hour_estimated_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798592400x15'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798577940x15'
+      - series: 'claude_usage_pushed_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798578000+60x15'
+      - series: 'claude_usage_local_burn_points_per_hour{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '60x15'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(fivehour_used_percent|fivehour_exhausts_at_seconds|flag_fivehour_exhausting)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 9m
+        exp_samples:
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798578564000}
+          - {labels: '{s="fivehour_used_percent"}', value: 99600}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(fivehour_used_percent|fivehour_exhausts_at_seconds|flag_fivehour_exhausting)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{s="fivehour_exhausts_at_seconds"}', value: 1798578600000}
+          - {labels: '{s="fivehour_used_percent"}', value: 100000}
+          - {labels: '{s="flag_fivehour_exhausting"}', value: 1000}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 99 %. Au rythme actuel (60 % de la fenêtre par heure), elle
+                sera épuisée dans moins d’une minute, soit 3 h 54 min avant sa remise à zéro.
+      - eval_time: 9m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h bientôt épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 99 %. Au rythme actuel (60 % de la fenêtre par heure), elle
+                sera épuisée dans moins d’une minute, soit 3 h 50 min avant sa remise à zéro.
+      - eval_time: 10m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Fenêtre Claude de 5 h épuisée
+              description: >-
+                Fenêtre Claude de 5 h utilisée à 100 %. Elle est épuisée, 3 h 50 min avant sa remise à zéro.
+
+  # Only provider readings, carried: week 120 %, 5-hour window 200 % and ending
+  # one hour after the weekly reset. At 1m, 4 hours are left, all inside that
+  # window, which has no point left: 0 reachable point, and still 100 %
+  # reachable since the week is already above it. Nothing is needed, so the
+  # per-day figure is 0 despite its 5/24-day floor: neither behind nor
+  # expiring. Without a collector there is no burn, hence no exhaustion time.
+  - name: "Readings above 100 % in the last hours of the week, PC off: no flag, no alert"
+    start_timestamp: 1798909140
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '120x35'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x35'
+      - series: 'claude_usage_five_hour_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '200x35'
+      - series: 'claude_usage_five_hour_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798927200x35'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798901940x35'
+    promql_expr_test:
+      - expr: *published
+        eval_time: 1m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 0}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798927200000}
+          - {labels: '{s="fivehour_used_percent"}', value: 200000}
+          - {labels: '{s="flag_week_ahead"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 0}
+          - {labels: '{s="local_week_points"}', value: 0}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 0}
+          - {labels: '{s="reading_at_seconds"}', value: 1798901940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 97619}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 120000}
+          - {labels: '{s="week_windows_needed"}', value: 0}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 0}
+      - expr: 'claude_calc:fivehour_seconds_left'
+        eval_time: 1m
+        exp_samples:
+          - {labels: 'claude_calc:fivehour_seconds_left', value: 14400}
+      - expr: 'claude_calc:reachable_points'
+        eval_time: 1m
+        exp_samples:
+          - {labels: 'claude_calc:reachable_points', value: 0}
+      - expr: *published
+        eval_time: 35m
+        exp_samples:
+          - {labels: '{s="collector_alive"}', value: 0}
+          - {labels: '{s="fivehour_active"}', value: 1000}
+          - {labels: '{s="fivehour_burn_points_per_hour"}', value: 0}
+          - {labels: '{s="fivehour_resets_at_seconds"}', value: 1798927200000}
+          - {labels: '{s="fivehour_used_percent"}', value: 200000}
+          - {labels: '{s="flag_week_ahead"}', value: 1000}
+          - {labels: '{s="local_cost_usd_today"}', value: 0}
+          - {labels: '{s="local_sessions_active"}', value: 0}
+          - {labels: '{s="local_week_fable_points"}', value: 0}
+          - {labels: '{s="local_week_points"}', value: 0}
+          - {labels: '{s="ratio"}', value: 7500}
+          - {labels: '{s="ratio_high"}', value: 9000}
+          - {labels: '{s="ratio_low"}', value: 6500}
+          - {labels: '{s="ratio_samples"}', value: 0}
+          - {labels: '{s="reading_at_seconds"}', value: 1798901940000}
+          - {labels: '{s="week_elapsed_percent"}', value: 97956}
+          - {labels: '{s="week_projected_percent"}', value: 100000}
+          - {labels: '{s="week_reachable_percent"}', value: 100000}
+          - {labels: '{s="week_reading_current"}', value: 1000}
+          - {labels: '{s="week_resets_at_seconds"}', value: 1798923600000}
+          - {labels: '{s="week_used_percent"}', value: 120000}
+          - {labels: '{s="week_windows_needed"}', value: 0}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 0}
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: ClaudeFenetre5hBientotEpuisee
+        exp_alerts: []
+
+  # 74 % used, 12 hours before the reset. Ratio 7.45 until 35m: 26 x 7.45 / 100 =
+  # 1.937 windows, displayed 1,9: singular. Ratio 7.55 afterwards: 1.963,
+  # displayed 2,0: plural. The agreement follows the displayed figure. Less than
+  # 24 hours are left, so no per-day figure.
+  - name: "Weekly alert wording: a figure displayed below 2 is singular"
+    start_timestamp: 1798880400
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '74x45'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x45'
+      - series: 'claude_usage_ratio_points_per_weekly_point{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '7.45x35 7.55x9'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_windows_needed)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 30m
+        exp_samples:
+          - {labels: '{s="week_windows_needed"}', value: 1937}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_windows_needed)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 40m
+        exp_samples:
+          - {labels: '{s="week_windows_needed"}', value: 1963}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Quota hebdomadaire Claude en retard
+              description: >-
+                Quota hebdomadaire Claude en retard : utilisé à 74 %, alors que la semaine est écoulée à 93 %.
+                Pour finir à 100 %, il reste l’équivalent de 1,9 fenêtre de 5 h complète à consommer en 11 h 30
+                min.
+      - eval_time: 40m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Quota hebdomadaire Claude en retard
+              description: >-
+                Quota hebdomadaire Claude en retard : utilisé à 74 %, alors que la semaine est écoulée à 93 %.
+                Pour finir à 100 %, il reste l’équivalent de 2,0 fenêtres de 5 h complètes à consommer en 11 h
+                20 min.
+
+  # 64 % used: 2.7 windows needed. The alert fires at 30m, 24 h 01 before the
+  # reset (2.698 per day). At 31m exactly 24 h are left (2.70 per day). At 32m,
+  # 23 h 59: a daily rate over less than a day means nothing, so the sentence
+  # ends after the duration.
+  - name: "Weekly alert wording: a per-day figure only with 24 hours or more left"
+    start_timestamp: 1798835340
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '64x35'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x35'
+      - series: 'claude_usage_reading_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798834740x35'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_windows_needed|week_windows_needed_per_day)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 31m
+        exp_samples:
+          - {labels: '{s="week_windows_needed"}', value: 2700}
+          - {labels: '{s="week_windows_needed_per_day"}', value: 2700}
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Quota hebdomadaire Claude en retard
+              description: >-
+                Quota hebdomadaire Claude en retard : utilisé à 64 %, alors que la semaine est écoulée à 86 %.
+                Pour finir à 100 %, il reste l’équivalent de 2,7 fenêtres de 5 h complètes à consommer en 1 j 0
+                h 1 min, soit 2,70 par jour (seuil d’alerte : plus de 2). Dernière mesure il y a 40 min.
+      - eval_time: 31m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Quota hebdomadaire Claude en retard
+              description: >-
+                Quota hebdomadaire Claude en retard : utilisé à 64 %, alors que la semaine est écoulée à 86 %.
+                Pour finir à 100 %, il reste l’équivalent de 2,7 fenêtres de 5 h complètes à consommer en 1 j,
+                soit 2,70 par jour (seuil d’alerte : plus de 2). Dernière mesure il y a 41 min.
+      - eval_time: 32m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Quota hebdomadaire Claude en retard
+              description: >-
+                Quota hebdomadaire Claude en retard : utilisé à 64 %, alors que la semaine est écoulée à 86 %.
+                Pour finir à 100 %, il reste l’équivalent de 2,7 fenêtres de 5 h complètes à consommer en 23 h
+                59 min. Dernière mesure il y a 42 min.
+
+  # 94 % used: 0.45 window needed, displayed 0,5: singular. The alert fires at
+  # 30m, when exactly 99.5 % of the week has elapsed (3024 s left), and still
+  # stands at 50m (99.7 %, 30 min 24 s left). Rounded, both would read 100 % of
+  # the week while time is left.
+  - name: "Weekly alert wording: 99.5 % of the week and above reads 99, never 100"
+    start_timestamp: 1798918776
+    interval: 1m
+    input_series:
+      - series: 'claude_usage_seven_day_used_percent{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '94x50'
+      - series: 'claude_usage_seven_day_resets_at_seconds{job="graphite-exporter",instance="192.0.2.10:9108",pod="graphite-exporter-a"}'
+        values: '1798923600x50'
+    promql_expr_test:
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_elapsed_percent|week_windows_needed)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 30m
+        exp_samples:
+          - {labels: '{s="week_elapsed_percent"}', value: 99500}
+          - {labels: '{s="week_windows_needed"}', value: 450}
+      - expr: 'round(1000 * label_replace({__name__=~"claude:(week_elapsed_percent|week_windows_needed)"}, "s", "$1", "__name__", "claude:(.+)"))'
+        eval_time: 50m
+        exp_samples:
+          - {labels: '{s="week_elapsed_percent"}', value: 99698}
+          - {labels: '{s="week_windows_needed"}', value: 450}
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Quota hebdomadaire Claude en retard
+              description: >-
+                Quota hebdomadaire Claude en retard : utilisé à 94 %, alors que la semaine est écoulée à 99 %.
+                Pour finir à 100 %, il reste l’équivalent de 0,5 fenêtre de 5 h complète à consommer en 50 min.
+      - eval_time: 50m
+        alertname: ClaudeQuotaHebdoEnRetard
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Quota hebdomadaire Claude en retard
+              description: >-
+                Quota hebdomadaire Claude en retard : utilisé à 94 %, alors que la semaine est écoulée à 99 %.
+                Pour finir à 100 %, il reste l’équivalent de 0,5 fenêtre de 5 h complète à consommer en 30 min.
