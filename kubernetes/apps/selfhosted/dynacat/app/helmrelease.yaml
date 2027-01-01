@@ -20,7 +20,7 @@ spec:
           app:
             image:
               repository: panonim/dynacat
-              tag: "3.0.4"
+              tag: "3.0.5"
             envFrom:
               - secretRef:
                   name: dynacat-secret
